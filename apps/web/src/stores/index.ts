@@ -1,2 +1,2 @@
-export * from "./authStore";
-export * from "./logStore";
+export * from "./log";
+export * from "./auth";

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { useLogStore } from "@/stores/logStore";
+import { useLogStore } from "@/stores";
 
 const logStore = useLogStore();
 const terminalContainer = ref<HTMLElement | null>(null);

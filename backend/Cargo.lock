@@ -1152,6 +1152,7 @@ dependencies = [
  "chrono",
  "infra-auth",
  "infra-db",
+ "rust_decimal",
  "serde",
  "serde_json",
  "shared-kernel",

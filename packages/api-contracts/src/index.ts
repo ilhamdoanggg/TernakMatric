@@ -26,6 +26,8 @@ export type CalculationResultCapacityEvaluation =
   Schemas["CalculationResult_CapacityEvaluation"];
 export type CalculationResultFcrSummary =
   Schemas["CalculationResult_FcrSummary"];
+export type CalculationResultMeatHarvestForecast =
+  Schemas["CalculationResult_MeatHarvestForecast"];
 export type CalculationResultString = Schemas["CalculationResult_String"];
 
 export interface CalculationResult<T> {
@@ -50,6 +52,7 @@ export type LogContentQuery = operations["get_system_log_content"]["parameters"]
 // Tenant & Auth
 export type RegisterRequest = Schemas["RegisterRequest"];
 export type LoginRequest = Schemas["LoginRequest"];
+export type RefreshTokenRequest = Schemas["RefreshTokenRequest"];
 export type AuthTokenResponse = Schemas["AuthTokenResponse"];
 export type CreateOrganizationRequest = Schemas["CreateOrganizationRequest"];
 export type OrganizationDto = Schemas["OrganizationDto"];
@@ -73,17 +76,32 @@ export type CapacityEvaluation = Schemas["CapacityEvaluation"];
 // Species
 export type CreateSpeciesRequest = Schemas["CreateSpeciesRequest"];
 export type SpeciesDto = Schemas["SpeciesDto"];
+export type CreateGrowthStageRequest = Schemas["CreateGrowthStageRequest"];
+export type GrowthStageDto = Schemas["GrowthStageDto"];
 export type CreateProfileRequest = Schemas["CreateProfileRequest"];
 export type SpeciesProfileDto = Schemas["SpeciesProfileDto"];
+export type CreateFeedingGuidelineRequest =
+  Schemas["CreateFeedingGuidelineRequest"];
+export type UpdateFeedingGuidelineRequest =
+  Schemas["UpdateFeedingGuidelineRequest"];
+export type FeedingGuidelineDto = Schemas["FeedingGuidelineDto"];
 
 // Production
 export type CreateBatchRequest = Schemas["CreateBatchRequest"];
 export type UpdateBatchRequest = Schemas["UpdateBatchRequest"];
+export type TransferBatchRequest = Schemas["TransferBatchRequest"];
+export type BatchUnitAssignmentDto = Schemas["BatchUnitAssignmentDto"];
+export type TransferBatchResponse = Schemas["TransferBatchResponse"];
 export type BatchDto = Schemas["BatchDto"];
 export type BatchDetailDto = Schemas["BatchDetailDto"];
+export type HarvestForecastRequest = Schemas["HarvestForecastRequest"];
+export type MeatHarvestForecast = Schemas["MeatHarvestForecast"];
+export type BatchHarvestForecastResponse =
+  Schemas["BatchHarvestForecastResponse"];
 export type StockMovementRequest = Schemas["StockMovementRequest"];
 export type StockMovementResponse = Schemas["StockMovementResponse"];
 export type RegisterTagRequest = Schemas["RegisterTagRequest"];
+export type UpdateIndividualTagRequest = Schemas["UpdateIndividualTagRequest"];
 export type IndividualTagDto = Schemas["IndividualTagDto"];
 export type GrowthSampleDto = Schemas["GrowthSampleDto"];
 export type CreateGrowthSampleRequest = Schemas["CreateGrowthSampleRequest"];
@@ -97,6 +115,11 @@ export type CreateWarehouseRequest = Schemas["CreateWarehouseRequest"];
 export type WarehouseDto = Schemas["WarehouseDto"];
 export type CreateFeedProductRequest = Schemas["CreateFeedProductRequest"];
 export type FeedProductDto = Schemas["FeedProductDto"];
+export type FeedUnitConversionDto = Schemas["FeedUnitConversionDto"];
+export type CreateFeedUnitConversionRequest =
+  Schemas["CreateFeedUnitConversionRequest"];
+export type UpdateFeedUnitConversionRequest =
+  Schemas["UpdateFeedUnitConversionRequest"];
 export type InventoryBalanceDto = Schemas["InventoryBalanceDto"];
 export type InventoryLineInput = Schemas["InventoryLineInput"];
 export type CreateInventoryTxRequest = Schemas["CreateInventoryTxRequest"];
@@ -141,6 +164,7 @@ export type BatchFinancialSummaryResponse =
   Schemas["BatchFinancialSummaryResponse"];
 
 // Offline Sync
+export type ConflictResolution = Schemas["ConflictResolution"];
 export type RegisterDeviceRequest = Schemas["RegisterDeviceRequest"];
 export type RegisterDeviceResponse = Schemas["RegisterDeviceResponse"];
 export type SyncCommand = Schemas["SyncCommand"];
@@ -150,6 +174,7 @@ export type SyncPushResponse = Schemas["SyncPushResponse"];
 export type OutboxChangeEvent = Schemas["OutboxChangeEvent"];
 export type SyncPullResponse = Schemas["SyncPullResponse"];
 export type SyncConflictRecord = Schemas["SyncConflictRecord"];
+export type ResolveSyncConflictRequest = Schemas["ResolveSyncConflictRequest"];
 
 // Query parameter contracts accepted by backend handlers
 export interface PaginationQuery {
@@ -164,6 +189,20 @@ export interface AuditLogQuery {
 
 export interface SpeciesFilterQuery {
   category?: SpeciesCategory;
+}
+
+export interface FeedingGuidelineQuery {
+  growth_stage_id?: string;
+  production_profile_id?: string;
+  active_only?: boolean;
+  limit?: number;
+}
+
+export interface BiosecurityLogQuery {
+  enclosure_id?: string;
+  activity_type?: string;
+  passed?: boolean;
+  limit?: number;
 }
 
 export interface BatchSummaryQuery {
@@ -333,6 +372,12 @@ export class TernakMatricApiClient {
     });
   }
 
+  private delete<Res = void>(path: string): Promise<Res> {
+    return this.request<Res>(path, {
+      method: "DELETE",
+    });
+  }
+
   // System
   health(): Promise<HealthResponse> {
     return this.get<HealthResponse>("/health");
@@ -349,6 +394,13 @@ export class TernakMatricApiClient {
   login(body: LoginRequest): Promise<AuthTokenResponse> {
     return this.post<LoginRequest, AuthTokenResponse>(
       "/api/v1/auth/login",
+      body,
+    );
+  }
+
+  refreshToken(body: RefreshTokenRequest): Promise<AuthTokenResponse> {
+    return this.post<RefreshTokenRequest, AuthTokenResponse>(
+      "/api/v1/auth/refresh",
       body,
     );
   }
@@ -481,6 +533,58 @@ export class TernakMatricApiClient {
     );
   }
 
+  listGrowthStages(profileId: string): Promise<GrowthStageDto[]> {
+    return this.get<GrowthStageDto[]>(
+      `/api/v1/species/profiles/${encodeURIComponent(profileId)}/growth-stages`,
+    );
+  }
+
+  createGrowthStage(
+    profileId: string,
+    body: CreateGrowthStageRequest,
+  ): Promise<GrowthStageDto> {
+    return this.post<CreateGrowthStageRequest, GrowthStageDto>(
+      `/api/v1/species/profiles/${encodeURIComponent(profileId)}/growth-stages`,
+      body,
+    );
+  }
+
+  listFeedingGuidelines(
+    query?: FeedingGuidelineQuery,
+  ): Promise<FeedingGuidelineDto[]> {
+    return this.get<FeedingGuidelineDto[]>("/api/v1/feeding-guidelines", {
+      growth_stage_id: query?.growth_stage_id,
+      production_profile_id: query?.production_profile_id,
+      active_only: query?.active_only,
+      limit: query?.limit,
+    });
+  }
+
+  createFeedingGuideline(
+    body: CreateFeedingGuidelineRequest,
+  ): Promise<FeedingGuidelineDto> {
+    return this.post<CreateFeedingGuidelineRequest, FeedingGuidelineDto>(
+      "/api/v1/feeding-guidelines",
+      body,
+    );
+  }
+
+  updateFeedingGuideline(
+    guidelineId: string,
+    body: UpdateFeedingGuidelineRequest,
+  ): Promise<FeedingGuidelineDto> {
+    return this.patch<UpdateFeedingGuidelineRequest, FeedingGuidelineDto>(
+      `/api/v1/feeding-guidelines/${encodeURIComponent(guidelineId)}`,
+      body,
+    );
+  }
+
+  deleteFeedingGuideline(guidelineId: string): Promise<void> {
+    return this.delete<void>(
+      `/api/v1/feeding-guidelines/${encodeURIComponent(guidelineId)}`,
+    );
+  }
+
   // Production
   listBatches(): Promise<BatchDto[]> {
     return this.get<BatchDto[]>("/api/v1/batches");
@@ -510,6 +614,26 @@ export class TernakMatricApiClient {
     );
   }
 
+  transferBatch(
+    batchId: string,
+    body: TransferBatchRequest,
+  ): Promise<TransferBatchResponse> {
+    return this.post<TransferBatchRequest, TransferBatchResponse>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/transfer`,
+      body,
+    );
+  }
+
+  forecastBatchHarvest(
+    batchId: string,
+    body: HarvestForecastRequest,
+  ): Promise<BatchHarvestForecastResponse> {
+    return this.post<HarvestForecastRequest, BatchHarvestForecastResponse>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/harvest-forecast`,
+      body,
+    );
+  }
+
   recordStockMovement(
     batchId: string,
     body: StockMovementRequest,
@@ -532,6 +656,17 @@ export class TernakMatricApiClient {
   ): Promise<IndividualTagDto> {
     return this.post<RegisterTagRequest, IndividualTagDto>(
       `/api/v1/batches/${encodeURIComponent(batchId)}/tags`,
+      body,
+    );
+  }
+
+  updateIndividualTag(
+    batchId: string,
+    tagId: string,
+    body: UpdateIndividualTagRequest,
+  ): Promise<IndividualTagDto> {
+    return this.patch<UpdateIndividualTagRequest, IndividualTagDto>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/tags/${encodeURIComponent(tagId)}`,
       body,
     );
   }
@@ -596,6 +731,46 @@ export class TernakMatricApiClient {
     return this.post<CreateFeedProductRequest, FeedProductDto>(
       "/api/v1/feed-products",
       body,
+    );
+  }
+
+  listFeedUnitConversions(
+    feedProductId: string,
+  ): Promise<FeedUnitConversionDto[]> {
+    return this.get<FeedUnitConversionDto[]>(
+      `/api/v1/feed-products/${encodeURIComponent(feedProductId)}/conversions`,
+    );
+  }
+
+  createFeedUnitConversion(
+    feedProductId: string,
+    body: CreateFeedUnitConversionRequest,
+  ): Promise<FeedUnitConversionDto> {
+    return this.post<CreateFeedUnitConversionRequest, FeedUnitConversionDto>(
+      `/api/v1/feed-products/${encodeURIComponent(feedProductId)}/conversions`,
+      body,
+    );
+  }
+
+  updateFeedUnitConversion(
+    feedProductId: string,
+    fromUnit: string,
+    toUnit: string,
+    body: UpdateFeedUnitConversionRequest,
+  ): Promise<FeedUnitConversionDto> {
+    return this.patch<UpdateFeedUnitConversionRequest, FeedUnitConversionDto>(
+      `/api/v1/feed-products/${encodeURIComponent(feedProductId)}/conversions/${encodeURIComponent(fromUnit)}/${encodeURIComponent(toUnit)}`,
+      body,
+    );
+  }
+
+  deleteFeedUnitConversion(
+    feedProductId: string,
+    fromUnit: string,
+    toUnit: string,
+  ): Promise<void> {
+    return this.delete<void>(
+      `/api/v1/feed-products/${encodeURIComponent(feedProductId)}/conversions/${encodeURIComponent(fromUnit)}/${encodeURIComponent(toUnit)}`,
     );
   }
 
@@ -731,6 +906,21 @@ export class TernakMatricApiClient {
     );
   }
 
+  listBiosecurityLogs(
+    farmId: string,
+    query?: BiosecurityLogQuery,
+  ): Promise<BiosecurityLogDto[]> {
+    return this.get<BiosecurityLogDto[]>(
+      `/api/v1/farms/${encodeURIComponent(farmId)}/biosecurity-logs`,
+      {
+        enclosure_id: query?.enclosure_id,
+        activity_type: query?.activity_type,
+        passed: query?.passed,
+        limit: query?.limit,
+      },
+    );
+  }
+
   recordBiosecurityLog(
     farmId: string,
     body: CreateBiosecurityLogRequest,
@@ -810,6 +1000,16 @@ export class TernakMatricApiClient {
 
   listSyncConflicts(): Promise<SyncConflictRecord[]> {
     return this.get<SyncConflictRecord[]>("/api/v1/sync/conflicts");
+  }
+
+  resolveSyncConflict(
+    conflictId: string,
+    body: ResolveSyncConflictRequest,
+  ): Promise<SyncConflictRecord> {
+    return this.post<ResolveSyncConflictRequest, SyncConflictRecord>(
+      `/api/v1/sync/conflicts/${encodeURIComponent(conflictId)}/resolve`,
+      body,
+    );
   }
 
   // System Logs

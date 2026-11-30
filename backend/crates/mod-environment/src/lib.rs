@@ -218,6 +218,9 @@ pub async fn ingest_iot_reading<S: AppBackendState>(
     Ok((axum::http::StatusCode::CREATED, Json(row)))
 }
 
+pub mod sync_applier;
+pub use sync_applier::apply_sync;
+
 pub fn router<S: AppBackendState>() -> Router<S> {
     Router::new()
         .route("/api/v1/environment/metrics", get(list_metrics::<S>))

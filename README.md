@@ -34,14 +34,77 @@ Copy-Item .env.example .env
 Copy-Item apps/web/.env.example apps/web/.env
 ```
 
+Catatan penting di `.env`:
+- `POSTGRES_USER` (`ternakmatric_migrator`): pemilik tabel, dipakai **hanya** saat menjalankan migrasi.
+- `DATABASE_URL` memakai `APP_DB_USER` (`ternakmatric_app`): role aplikasi non-superuser (`NOSUPERUSER NOBYPASSRLS`) agar kebijakan keamanan multi-tenant PostgreSQL RLS benar-benar aktif pada `api-server` dan `worker`.
+- `APP_LOG_DIR` (opsional, default `logs`): lokasi folder penyimpanan berkas log harian (`tanggal-bulan-tahun.log`).
+
 ### Database Lokal (PostgreSQL 16 + Migrasi)
+
+#### Opsi A — Menggunakan Docker Compose *(Direkomendasikan)*
 
 ```bash
 docker compose up -d postgres
 docker compose run --rm db-migrate
 ```
 
+`db-migrate` menjalankan [`deploy/db/run-migrations.sh`](deploy/db/run-migrations.sh) yang mengeksekusi seluruh file SQL di [`backend/migrations/`](backend/migrations/) (`2026112401`–`2026112410`) secara berurutan ke `public.schema_migrations` (migrasi yang sudah terpasang otomatis di-*skip*) lalu menjalankan [`deploy/db/init-app-role.sql`](deploy/db/init-app-role.sql) untuk mem-provision role aplikasi `ternakmatric_app`.
+
+#### Opsi B — Tanpa Docker (PostgreSQL 16 Lokal via `psql`)
+
+Pastikan database `ternakmatric` dan user `ternakmatric_migrator` sudah dibuat di PostgreSQL lokal.
+
+Linux / macOS (`bash`/`zsh`):
+
+```bash
+export PGHOST=localhost PGPORT=5432 PGDATABASE=ternakmatric PGUSER=ternakmatric_migrator PGPASSWORD=ternakmatric_migrator_dev
+
+for f in backend/migrations/*.sql; do
+  psql --single-transaction -v ON_ERROR_STOP=1 -f "$f"
+done
+
+psql --single-transaction -v ON_ERROR_STOP=1 \
+  -v app_user=ternakmatric_app \
+  -v app_password=ternakmatric_app_dev \
+  -f deploy/db/init-app-role.sql
+```
+
+Windows (`PowerShell`):
+
+```powershell
+$env:PGPASSWORD = "ternakmatric_migrator_dev"
+
+Get-ChildItem backend/migrations/*.sql | Sort-Object Name | ForEach-Object {
+  psql -h localhost -p 5432 -U ternakmatric_migrator -d ternakmatric --single-transaction -v ON_ERROR_STOP=1 -f $_.FullName
+}
+
+psql -h localhost -p 5432 -U ternakmatric_migrator -d ternakmatric --single-transaction -v ON_ERROR_STOP=1 `
+  -v app_user="ternakmatric_app" `
+  -v app_password="ternakmatric_app_dev" `
+  -f deploy/db/init-app-role.sql
+```
+
+> **Catatan:** Jangan mencampur `cargo sqlx migrate run` dengan `run-migrations.sh` pada database yang sama karena keduanya memakai tabel pelacak berbeda (`_sqlx_migrations` vs `public.schema_migrations`).
+
 ### Backend Rust
+
+#### Menjalankan Backend (`api-server` & `worker`)
+
+Jalankan dari **root repository** agar `.env` di root terbaca otomatis:
+
+```bash
+# Terminal 1 — HTTP API Server (default http://localhost:8080)
+cargo run --manifest-path backend/Cargo.toml -p api-server
+
+# Terminal 2 — Background Worker (snapshot harian, pengingat vaksin, & arsip log ke DB)
+cargo run --manifest-path backend/Cargo.toml -p worker
+```
+
+Verifikasi cepat saat `api-server` berjalan:
+- Health check: `curl http://localhost:8080/health`
+- Spesifikasi OpenAPI: `http://localhost:8080/api-docs/openapi.json`
+
+#### Format, Lint & Test
 
 ```bash
 cargo fmt --manifest-path backend/Cargo.toml --all

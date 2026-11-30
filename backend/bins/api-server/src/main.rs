@@ -4,15 +4,17 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_core::Stream;
 use infra_auth::{
-    ApiError, AppBackendState, AuthPrincipal, JwtConfig, JwtService, Permission,
-    RegisterDeviceRequest, RegisterDeviceResponse, SyncConflictRecord, SyncPullResponse,
-    SyncPushRequest, SyncPushResponse, SyncService,
+    ApiError, AppBackendState, AuthPrincipal, ConflictResolution, JwtConfig, JwtService,
+    Permission, RegisterDeviceRequest, RegisterDeviceResponse, ResolveSyncConflictRequest,
+    SyncApplyFuture, SyncApplyOutcome, SyncCommand, SyncConflictRecord, SyncDomainApplier,
+    SyncPullResponse, SyncPushRequest, SyncPushResponse, SyncService,
 };
 use infra_db::{
     map_sqlx_err, resolve_custom_log_dir, sync_daily_logs_to_db, DailyLogAppender,
     RealtimeLogBroadcaster, SyncLogsResponse, SystemLogArchiveDto, SystemLogContentDto,
 };
 use serde::{Deserialize, Serialize};
+use shared_kernel::error::ErrorEnvelope;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::convert::Infallible;
@@ -23,6 +25,7 @@ use std::task::{Context, Poll};
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use utoipa::{OpenApi, ToSchema};
+use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -85,11 +88,66 @@ async fn sync_register_device(
     Ok((axum::http::StatusCode::CREATED, Json(res)))
 }
 
+struct CompositeSyncApplier;
+
+impl SyncDomainApplier for CompositeSyncApplier {
+    fn apply_sync_command<'a>(
+        &'a self,
+        conn: &'a mut sqlx::PgConnection,
+        auth: &'a AuthPrincipal,
+        cmd: &'a SyncCommand,
+        force_overwrite_version: bool,
+    ) -> SyncApplyFuture<'a> {
+        Box::pin(async move {
+            match cmd.entity_type.as_str() {
+                "farms" => mod_tenant::apply_sync(conn, auth, cmd, force_overwrite_version).await,
+                "production_units" => {
+                    mod_enclosure::apply_sync(conn, auth, cmd, force_overwrite_version).await
+                }
+                "production_batches"
+                | "batch_unit_assignments"
+                | "stock_movements"
+                | "individual_tags"
+                | "growth_samples"
+                | "production_outputs" => {
+                    mod_production::apply_sync(conn, auth, cmd, force_overwrite_version).await
+                }
+                "feeding_records" | "inventory_transactions" => {
+                    mod_feeding::apply_sync(conn, auth, cmd).await
+                }
+                "environment_readings" => mod_environment::apply_sync(conn, auth, cmd).await,
+                "mortality_records"
+                | "health_records"
+                | "vaccination_schedules"
+                | "biosecurity_logs" => {
+                    mod_health::apply_sync(conn, auth, cmd, force_overwrite_version).await
+                }
+                "expenses" | "sales" => mod_finance::apply_sync(conn, auth, cmd).await,
+                "population_balances"
+                | "inventory_balances"
+                | "inventory_transaction_lines" => Ok(SyncApplyOutcome::Rejected {
+                    message: format!(
+                        "projection/line entity '{}' cannot be mutated directly; submit the parent ledger command",
+                        cmd.entity_type
+                    ),
+                }),
+                other => Ok(SyncApplyOutcome::Rejected {
+                    message: format!("unsupported sync entity_type '{other}'"),
+                }),
+            }
+        })
+    }
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/sync/push",
     request_body = SyncPushRequest,
-    responses((status = 200, body = SyncPushResponse)),
+    responses(
+        (status = 200, body = SyncPushResponse),
+        (status = 403, body = ErrorEnvelope),
+        (status = 404, body = ErrorEnvelope)
+    ),
     tag = "Offline Sync"
 )]
 async fn sync_push(
@@ -97,7 +155,7 @@ async fn sync_push(
     auth: AuthPrincipal,
     Json(req): Json<SyncPushRequest>,
 ) -> Result<Json<SyncPushResponse>, ApiError> {
-    let res = SyncService::push_commands(&state.pool, &auth.context(), req)
+    let res = SyncService::push_commands(&state.pool, &auth, req, &CompositeSyncApplier)
         .await
         .map_err(ApiError)?;
     Ok(Json(res))
@@ -139,6 +197,33 @@ async fn sync_conflicts(
         .await
         .map_err(ApiError)?;
     Ok(Json(rows))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/sync/conflicts/{id}/resolve",
+    params(("id" = Uuid, Path, description = "Sync Conflict ID")),
+    request_body = ResolveSyncConflictRequest,
+    responses(
+        (status = 200, body = SyncConflictRecord),
+        (status = 400, body = ErrorEnvelope),
+        (status = 404, body = ErrorEnvelope),
+        (status = 409, body = ErrorEnvelope),
+        (status = 422, body = ErrorEnvelope)
+    ),
+    tag = "Offline Sync"
+)]
+async fn sync_resolve_conflict(
+    State(state): State<AppState>,
+    auth: AuthPrincipal,
+    AxumPath(id): AxumPath<Uuid>,
+    Json(req): Json<ResolveSyncConflictRequest>,
+) -> Result<Json<SyncConflictRecord>, ApiError> {
+    let resolved =
+        SyncService::resolve_conflict(&state.pool, &auth, id, req, &CompositeSyncApplier)
+            .await
+            .map_err(ApiError)?;
+    Ok(Json(resolved))
 }
 
 pub struct MpscLogStream {
@@ -341,12 +426,13 @@ impl utoipa::Modify for MergeModuleApis {
         description = "Multi-tenant Smart Animal Production Management Platform API"
     ),
     paths(
-        health, sync_register_device, sync_push, sync_pull, sync_conflicts,
+        health, sync_register_device, sync_push, sync_pull, sync_conflicts, sync_resolve_conflict,
         list_system_logs, get_system_log_content, sync_system_logs, stream_system_logs
     ),
     components(schemas(
         HealthResponse, RegisterDeviceRequest, RegisterDeviceResponse,
         SyncPushRequest, SyncPushResponse, SyncPullResponse, SyncConflictRecord,
+        ConflictResolution, ResolveSyncConflictRequest, ErrorEnvelope,
         SystemLogArchiveDto, SystemLogContentDto, SyncLogsResponse,
         ListLogsQuery, LogContentQuery
     )),
@@ -366,6 +452,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/sync/push", post(sync_push))
         .route("/api/v1/sync/pull", get(sync_pull))
         .route("/api/v1/sync/conflicts", get(sync_conflicts))
+        .route(
+            "/api/v1/sync/conflicts/{id}/resolve",
+            post(sync_resolve_conflict),
+        )
         .route("/api/v1/system/logs", get(list_system_logs))
         .route(
             "/api/v1/system/logs/{file_name}/content",
@@ -448,17 +538,30 @@ mod tests {
         let spec = ApiDoc::openapi();
         let json = serde_json::to_string(&spec).unwrap();
         assert!(!json.contains("\"//"));
+        assert!(json.contains("\"/api/v1/auth/refresh\""));
+        assert!(json.contains("\"refresh_token\""));
         assert!(json.contains("\"/api/v1/unit-types\""));
         assert!(json.contains("\"/api/v1/production-systems\""));
         assert!(json.contains("\"/api/v1/enclosures\""));
+        assert!(json.contains("\"/api/v1/species/profiles/{profile_id}/growth-stages\""));
+        assert!(json.contains("\"/api/v1/feeding-guidelines\""));
+        assert!(json.contains("\"/api/v1/feeding-guidelines/{id}\""));
         assert!(json.contains("\"/api/v1/batches\""));
         assert!(json.contains("\"/api/v1/batches/summary\""));
         assert!(json.contains("\"/api/v1/batches/{id}\""));
         assert!(json.contains("\"get_batch\""));
+        assert!(json.contains("\"/api/v1/batches/{id}/transfer\""));
+        assert!(json.contains("\"transfer_batch\""));
+        assert!(json.contains("\"/api/v1/batches/{id}/harvest-forecast\""));
+        assert!(json.contains("\"forecast_batch_harvest\""));
+        assert!(json.contains("\"/api/v1/batches/{batch_id}/tags/{tag_id}\""));
+        assert!(json.contains("\"update_individual_tag\""));
         assert!(json.contains("\"/api/v1/batches/{id}/growth-samples\""));
         assert!(json.contains("\"list_growth_samples\""));
         assert!(json.contains("\"/api/v1/batches/{id}/outputs\""));
         assert!(json.contains("\"list_outputs\""));
+        assert!(json.contains("\"/api/v1/feed-products/{id}/conversions\""));
+        assert!(json.contains("\"/api/v1/feed-products/{id}/conversions/{from_unit}/{to_unit}\""));
         assert!(json.contains("\"/api/v1/inventory/balances\""));
         assert!(json.contains("\"/api/v1/feeding\""));
         assert!(json.contains("\"/api/v1/environment/readings\""));
@@ -467,6 +570,8 @@ mod tests {
         assert!(json.contains("\"list_health_records\""));
         assert!(json.contains("\"/api/v1/batches/{id}/mortalities\""));
         assert!(json.contains("\"list_mortalities\""));
+        assert!(json.contains("\"/api/v1/farms/{id}/biosecurity-logs\""));
+        assert!(json.contains("\"list_biosecurity_logs\""));
         assert!(json.contains("\"/api/v1/finance/expense-categories\""));
         assert!(json.contains("\"/api/v1/finance/expenses\""));
         assert!(json.contains("\"list_expenses\""));
@@ -474,6 +579,8 @@ mod tests {
         assert!(json.contains("\"list_sales\""));
         assert!(json.contains("\"/api/v1/batches/{id}/financial-summary\""));
         assert!(json.contains("\"/api/v1/sync/push\""));
+        assert!(json.contains("\"/api/v1/sync/conflicts/{id}/resolve\""));
+        assert!(json.contains("\"sync_resolve_conflict\""));
         assert!(json.contains("\"/api/v1/audit-logs\""));
         assert!(json.contains("\"/api/v1/farms/{id}\""));
         assert!(json.contains("\"/api/v1/system/logs\""));

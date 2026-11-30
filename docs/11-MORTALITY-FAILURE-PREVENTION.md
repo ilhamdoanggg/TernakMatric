@@ -47,7 +47,7 @@ Melalui endpoint `POST /api/v1/batches/{id}/mortalities` (atau antrean offline m
 ### 2.2 Aturan Integritas, Koreksi & Tag Individu
 - **Validasi Populasi**: Sistem mengunci baris `population_balances` (`SELECT ... FOR UPDATE`) dan menolak input jika `mortality > populasi tersedia`.
 - **Append-Only & Reversal**: `stock_movements` dilindungi trigger `deny_ledger_mutation()`. Jika operator salah mengetik angka (misal `100` padahal `10`), data lama **tidak boleh** dihapus/diubah; koreksi dilakukan dengan mencatat `stock_movements` bertipe `reversal` (mereferensikan `reversal_of`) atau `adjustment` yang diaudit di `audit_logs`.
-- **Ternak Bertag Individu (`individual_tags`)**: Untuk sapi, kambing/domba, induk babi, atau indukan bernilai tinggi, selain mencatat mortalitas pada batch, perbarui status tag individu terkait menjadi `deceased` atau `culled` agar riwayat genetik (`sire_tag_id`, `dam_tag_id`) tetap terjaga.
+- **Ternak Bertag Individu (`individual_tags`)**: Untuk sapi, kambing/domba, induk babi, atau indukan bernilai tinggi, selain mencatat mortalitas pada batch, perbarui status tag individu terkait menjadi `deceased` atau `culled` melalui `PATCH /api/v1/batches/{batch_id}/tags/{tag_id}` agar riwayat genetik (`sire_tag_id`, `dam_tag_id`) tetap terjaga.
 - **Menutup Siklus Gagal**: Jika tingkat kematian mencapai ambang gagal panen atau siklus dihentikan paksa:
   1. Catat seluruh sisa mortalitas/cull atau hasil penyelamatan (`production_outputs`).
   2. Tutup assignment enclosure (`batch_unit_assignments.released_at`) agar unit dapat disanitasi dan dipakai kembali.

@@ -72,6 +72,46 @@
         }
       }
     },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "Tenant & Auth"
+        ],
+        "operationId": "refresh_token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "tags": [
@@ -179,6 +219,78 @@
                   "items": {
                     "$ref": "#/components/schemas/BatchDetailDto"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{batch_id}/tags/{tag_id}": {
+      "patch": {
+        "tags": [
+          "Production"
+        ],
+        "operationId": "update_individual_tag",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "description": "Batch ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tag_id",
+            "in": "path",
+            "description": "Individual Tag ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIndividualTagRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndividualTagDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -400,6 +512,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GrowthSampleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{id}/harvest-forecast": {
+      "post": {
+        "tags": [
+          "Production"
+        ],
+        "operationId": "forecast_batch_harvest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Batch ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarvestForecastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchHarvestForecastResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -742,6 +916,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IndividualTagDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{id}/transfer": {
+      "post": {
+        "tags": [
+          "Production"
+        ],
+        "operationId": "transfer_batch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Batch ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferBatchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -1201,6 +1457,77 @@
       }
     },
     "/api/v1/farms/{id}/biosecurity-logs": {
+      "get": {
+        "tags": [
+          "Health & Biosecurity"
+        ],
+        "operationId": "list_biosecurity_logs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Farm ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "enclosure_id",
+            "in": "query",
+            "description": "Filter by enclosure (unit) ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "activity_type",
+            "in": "query",
+            "description": "Filter by activity type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "passed",
+            "in": "query",
+            "description": "Filter by pass/fail outcome",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page limit (1..200)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BiosecurityLogDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "Health & Biosecurity"
@@ -1293,6 +1620,242 @@
         }
       }
     },
+    "/api/v1/feed-products/{id}/conversions": {
+      "get": {
+        "tags": [
+          "Feeding & Inventory"
+        ],
+        "operationId": "list_feed_unit_conversions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Feed Product ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedUnitConversionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Feeding & Inventory"
+        ],
+        "operationId": "create_feed_unit_conversion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Feed Product ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeedUnitConversionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedUnitConversionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/feed-products/{id}/conversions/{from_unit}/{to_unit}": {
+      "delete": {
+        "tags": [
+          "Feeding & Inventory"
+        ],
+        "operationId": "delete_feed_unit_conversion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Feed Product ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from_unit",
+            "in": "path",
+            "description": "Source unit",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_unit",
+            "in": "path",
+            "description": "Target unit",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Feed unit conversion deleted"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Feeding & Inventory"
+        ],
+        "operationId": "update_feed_unit_conversion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Feed Product ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from_unit",
+            "in": "path",
+            "description": "Source unit (kg, g, bag, unit, liter)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_unit",
+            "in": "path",
+            "description": "Target unit (kg, g, bag, unit, liter)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeedUnitConversionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedUnitConversionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/feeding": {
       "post": {
         "tags": [
@@ -1316,6 +1879,213 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FeedingRecordResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/feeding-guidelines": {
+      "get": {
+        "tags": [
+          "Species"
+        ],
+        "operationId": "list_feeding_guidelines",
+        "parameters": [
+          {
+            "name": "growth_stage_id",
+            "in": "query",
+            "description": "Filter by growth stage ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "production_profile_id",
+            "in": "query",
+            "description": "Filter by species production profile ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "description": "Return only active guidelines",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page limit (1..200)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedingGuidelineDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Species"
+        ],
+        "operationId": "create_feeding_guideline",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeedingGuidelineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedingGuidelineDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/feeding-guidelines/{id}": {
+      "delete": {
+        "tags": [
+          "Species"
+        ],
+        "operationId": "delete_feeding_guideline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Feeding Guideline ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Feeding guideline deleted"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Species"
+        ],
+        "operationId": "update_feeding_guideline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Feeding Guideline ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeedingGuidelineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedingGuidelineDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -1701,6 +2471,111 @@
         }
       }
     },
+    "/api/v1/species/profiles/{profile_id}/growth-stages": {
+      "get": {
+        "tags": [
+          "Species"
+        ],
+        "operationId": "list_growth_stages",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "description": "Species Production Profile ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrowthStageDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Species"
+        ],
+        "operationId": "create_growth_stage",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "description": "Species Production Profile ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGrowthStageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowthStageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/species/{id}/profiles": {
       "get": {
         "tags": [
@@ -1799,6 +2674,88 @@
         }
       }
     },
+    "/api/v1/sync/conflicts/{id}/resolve": {
+      "post": {
+        "tags": [
+          "Offline Sync"
+        ],
+        "operationId": "sync_resolve_conflict",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Sync Conflict ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveSyncConflictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncConflictRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sync/devices": {
       "post": {
         "tags": [
@@ -1872,6 +2829,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SyncPushResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -2216,6 +3193,10 @@
         "type": "object",
         "required": [
           "access_token",
+          "refresh_token",
+          "token_type",
+          "expires_in_seconds",
+          "refresh_expires_in_seconds",
           "user_id",
           "email"
         ],
@@ -2224,6 +3205,20 @@
             "type": "string"
           },
           "email": {
+            "type": "string"
+          },
+          "expires_in_seconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refresh_expires_in_seconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "token_type": {
             "type": "string"
           },
           "user_id": {
@@ -2499,6 +3494,48 @@
           }
         }
       },
+      "BatchHarvestForecastResponse": {
+        "type": "object",
+        "required": [
+          "batch_id",
+          "current_alive_population",
+          "days_until_harvest"
+        ],
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "current_alive_population": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "days_until_harvest": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "egg_forecast": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalculationResult_String"
+              }
+            ]
+          },
+          "meat_forecast": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalculationResult_MeatHarvestForecast"
+              }
+            ]
+          }
+        }
+      },
       "BatchPnlSummary": {
         "type": "object",
         "required": [
@@ -2524,6 +3561,82 @@
           }
         }
       },
+      "BatchUnitAssignmentDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "batch_id",
+          "enclosure_id",
+          "assigned_at",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "allocated_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "assigned_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "enclosure_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "released_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "BiosecurityLogDto": {
         "type": "object",
         "required": [
@@ -2538,6 +3651,24 @@
         "properties": {
           "activity_type": {
             "type": "string"
+          },
+          "actor_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_used": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "concentration": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "created_at": {
             "type": "string",
@@ -2557,6 +3688,12 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "passed": {
             "type": "boolean"
@@ -2818,6 +3955,63 @@
           }
         }
       },
+      "CalculationResult_MeatHarvestForecast": {
+        "type": "object",
+        "required": [
+          "value",
+          "unit",
+          "formula_code",
+          "formula_version",
+          "calculated_at",
+          "assumptions"
+        ],
+        "properties": {
+          "assumptions": {
+            "$ref": "#/components/schemas/CalculationAssumptions"
+          },
+          "calculated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "formula_code": {
+            "type": "string"
+          },
+          "formula_version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "parameter_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "object",
+            "required": [
+              "projected_population",
+              "projected_abw_g",
+              "projected_harvest_kg"
+            ],
+            "properties": {
+              "projected_abw_g": {
+                "type": "string"
+              },
+              "projected_harvest_kg": {
+                "type": "string"
+              },
+              "projected_population": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        }
+      },
       "CalculationResult_String": {
         "type": "object",
         "required": [
@@ -2888,6 +4082,15 @@
             "type": "string"
           }
         }
+      },
+      "ConflictResolution": {
+        "type": "string",
+        "enum": [
+          "server_wins",
+          "client_wins",
+          "merged",
+          "manual"
+        ]
       },
       "CostBreakdown": {
         "type": "object",
@@ -3217,6 +4420,78 @@
           }
         }
       },
+      "CreateFeedUnitConversionRequest": {
+        "type": "object",
+        "required": [
+          "from_unit",
+          "to_unit",
+          "factor"
+        ],
+        "properties": {
+          "factor": {
+            "type": "string"
+          },
+          "from_unit": {
+            "type": "string"
+          },
+          "to_unit": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateFeedingGuidelineRequest": {
+        "type": "object",
+        "required": [
+          "growth_stage_id",
+          "feeding_rate_value",
+          "feeding_rate_basis"
+        ],
+        "properties": {
+          "feeding_rate_basis": {
+            "type": "string"
+          },
+          "feeding_rate_value": {
+            "type": "string"
+          },
+          "growth_stage_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "meals_per_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "CreateGrowthSampleRequest": {
         "type": "object",
         "required": [
@@ -3253,6 +4528,48 @@
           },
           "total_sample_weight_g": {
             "type": "string"
+          }
+        }
+      },
+      "CreateGrowthStageRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "sort_order"
+        ],
+        "properties": {
+          "max_age_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "max_weight_g": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "min_age_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "min_weight_g": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "sort_order": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -3431,6 +4748,15 @@
         "properties": {
           "code": {
             "type": "string"
+          },
+          "growth_stages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CreateGrowthStageRequest"
+            }
           },
           "name": {
             "type": "string"
@@ -4245,6 +5571,153 @@
           }
         }
       },
+      "FeedUnitConversionDto": {
+        "type": "object",
+        "required": [
+          "organization_id",
+          "feed_product_id",
+          "from_unit",
+          "to_unit",
+          "factor",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "factor": {
+            "type": "string"
+          },
+          "feed_product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from_unit": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to_unit": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "FeedingGuidelineDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "growth_stage_id",
+          "feeding_rate_value",
+          "feeding_rate_basis",
+          "version",
+          "is_active",
+          "valid_from",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "feeding_rate_basis": {
+            "type": "string"
+          },
+          "feeding_rate_value": {
+            "type": "string"
+          },
+          "growth_stage_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "meals_per_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "FeedingRecordResponse": {
         "type": "object",
         "required": [
@@ -4408,6 +5881,130 @@
           }
         }
       },
+      "GrowthStageDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "production_profile_id",
+          "name",
+          "sort_order",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "max_age_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "max_weight_g": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "min_age_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "min_weight_g": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "production_profile_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sort_order": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "HarvestForecastRequest": {
+        "type": "object",
+        "properties": {
+          "assumed_survival_rate_percent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_abw_g": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "days_until_harvest": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "expected_adg_g_per_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_egg_rate_percent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parameter_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "HealthRecordDto": {
         "type": "object",
         "required": [
@@ -4505,6 +6102,7 @@
           "tag_type",
           "sex",
           "status",
+          "version",
           "created_at",
           "updated_at"
         ],
@@ -4531,6 +6129,13 @@
             ],
             "format": "uuid"
           },
+          "dam_tag_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -4541,8 +6146,21 @@
               "null"
             ]
           },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "sex": {
             "type": "string"
+          },
+          "sire_tag_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "status": {
             "type": "string"
@@ -4563,6 +6181,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -4805,6 +6427,26 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "MeatHarvestForecast": {
+        "type": "object",
+        "required": [
+          "projected_population",
+          "projected_abw_g",
+          "projected_harvest_kg"
+        ],
+        "properties": {
+          "projected_abw_g": {
+            "type": "string"
+          },
+          "projected_harvest_kg": {
+            "type": "string"
+          },
+          "projected_population": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -5332,6 +6974,17 @@
           }
         }
       },
+      "RefreshTokenRequest": {
+        "type": "object",
+        "required": [
+          "refresh_token"
+        ],
+        "properties": {
+          "refresh_token": {
+            "type": "string"
+          }
+        }
+      },
       "RegisterDeviceRequest": {
         "type": "object",
         "required": [
@@ -5450,6 +7103,24 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ResolveSyncConflictRequest": {
+        "type": "object",
+        "required": [
+          "resolution"
+        ],
+        "properties": {
+          "merged_payload": {},
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolution": {
+            "$ref": "#/components/schemas/ConflictResolution"
           }
         }
       },
@@ -5963,6 +7634,20 @@
               "null"
             ]
           },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "resolved_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "server_snapshot": {},
           "sync_operation_id": {
             "type": "string",
@@ -6202,6 +7887,83 @@
           }
         }
       },
+      "TransferBatchRequest": {
+        "type": "object",
+        "required": [
+          "to_enclosure_id"
+        ],
+        "properties": {
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "to_enclosure_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transferred_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "TransferBatchResponse": {
+        "type": "object",
+        "required": [
+          "batch_id",
+          "active_enclosure_id",
+          "allocated_count",
+          "batch_status",
+          "batch_version",
+          "assignment"
+        ],
+        "properties": {
+          "active_enclosure_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "allocated_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "assignment": {
+            "$ref": "#/components/schemas/BatchUnitAssignmentDto"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_status": {
+            "type": "string"
+          },
+          "batch_version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "capacity_evaluation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalculationResult_CapacityEvaluation"
+              }
+            ]
+          },
+          "previous_enclosure_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "UnitTypeDto": {
         "type": "object",
         "required": [
@@ -6317,6 +8079,96 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "UpdateFeedUnitConversionRequest": {
+        "type": "object",
+        "required": [
+          "factor"
+        ],
+        "properties": {
+          "factor": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateFeedingGuidelineRequest": {
+        "type": "object",
+        "properties": {
+          "feeding_rate_basis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feeding_rate_value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "meals_per_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "UpdateIndividualTagRequest": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sex": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_batch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },

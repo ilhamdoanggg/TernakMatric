@@ -28,8 +28,17 @@ pub struct LoginRequest {
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct RefreshTokenRequest {
+    pub refresh_token: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct AuthTokenResponse {
     pub access_token: String,
+    pub refresh_token: String,
+    pub token_type: String,
+    pub expires_in_seconds: i64,
+    pub refresh_expires_in_seconds: i64,
     pub user_id: Uuid,
     pub email: String,
 }
@@ -164,6 +173,26 @@ fn verify_password_sync(password: &str, stored_hash: &str) -> bool {
         .is_ok()
 }
 
+fn build_auth_token_response(
+    jwt: &infra_auth::JwtService,
+    user_id: Uuid,
+    email: String,
+) -> Result<AuthTokenResponse, ApiError> {
+    let access_token = jwt.issue_token(UserId(user_id), &email).map_err(ApiError)?;
+    let refresh_token = jwt
+        .issue_refresh_token(UserId(user_id), &email)
+        .map_err(ApiError)?;
+    Ok(AuthTokenResponse {
+        access_token,
+        refresh_token,
+        token_type: "Bearer".into(),
+        expires_in_seconds: jwt.access_ttl_seconds(),
+        refresh_expires_in_seconds: jwt.refresh_ttl_seconds(),
+        user_id,
+        email,
+    })
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/auth/register",
@@ -203,18 +232,8 @@ pub async fn register<S: AppBackendState>(
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
-    let token = state
-        .jwt()
-        .issue_token(UserId(user_id), &email)
-        .map_err(ApiError)?;
-    Ok((
-        axum::http::StatusCode::CREATED,
-        Json(AuthTokenResponse {
-            access_token: token,
-            user_id,
-            email,
-        }),
-    ))
+    let token_res = build_auth_token_response(state.jwt(), user_id, email)?;
+    Ok((axum::http::StatusCode::CREATED, Json(token_res)))
 }
 
 #[utoipa::path(
@@ -264,15 +283,48 @@ pub async fn login<S: AppBackendState>(
         )));
     }
 
-    let token = state
+    let token_res = build_auth_token_response(state.jwt(), user_id, email)?;
+    Ok(Json(token_res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/refresh",
+    request_body = RefreshTokenRequest,
+    responses((status = 200, body = AuthTokenResponse), (status = 401, body = ErrorEnvelope)),
+    tag = "Tenant & Auth"
+)]
+pub async fn refresh_token<S: AppBackendState>(
+    State(state): State<S>,
+    Json(req): Json<RefreshTokenRequest>,
+) -> Result<Json<AuthTokenResponse>, ApiError> {
+    let raw_token = req.refresh_token.trim();
+    if raw_token.is_empty() {
+        return Err(ApiError(AppError::Unauthorized(
+            "refresh_token must not be empty".into(),
+        )));
+    }
+
+    let claims = state
         .jwt()
-        .issue_token(UserId(user_id), &email)
+        .verify_refresh_token(raw_token)
         .map_err(ApiError)?;
-    Ok(Json(AuthTokenResponse {
-        access_token: token,
-        user_id,
-        email,
-    }))
+
+    let active_user: Option<(Uuid, String)> =
+        sqlx::query_as("SELECT id, email FROM users WHERE id = $1 AND status = 'active'")
+            .bind(claims.sub)
+            .fetch_optional(state.pool())
+            .await
+            .map_err(|e| ApiError(map_sqlx_err(e)))?;
+
+    let Some((user_id, email)) = active_user else {
+        return Err(ApiError(AppError::Unauthorized(
+            "user account is inactive or not found".into(),
+        )));
+    };
+
+    let token_res = build_auth_token_response(state.jwt(), user_id, email)?;
+    Ok(Json(token_res))
 }
 
 #[utoipa::path(
@@ -723,10 +775,14 @@ pub async fn list_audit_logs<S: AppBackendState>(
     Ok(Json(rows.into_iter().map(AuditLogDto::from).collect()))
 }
 
+pub mod sync_applier;
+pub use sync_applier::apply_sync;
+
 pub fn router<S: AppBackendState>() -> Router<S> {
     Router::new()
         .route("/api/v1/auth/register", post(register::<S>))
         .route("/api/v1/auth/login", post(login::<S>))
+        .route("/api/v1/auth/refresh", post(refresh_token::<S>))
         .route(
             "/api/v1/organizations",
             get(list_organizations::<S>).post(create_organization::<S>),
@@ -745,6 +801,7 @@ pub fn router<S: AppBackendState>() -> Router<S> {
     paths(
         register,
         login,
+        refresh_token,
         list_organizations,
         create_organization,
         list_members,
@@ -757,6 +814,7 @@ pub fn router<S: AppBackendState>() -> Router<S> {
     components(schemas(
         RegisterRequest,
         LoginRequest,
+        RefreshTokenRequest,
         AuthTokenResponse,
         CreateOrganizationRequest,
         OrganizationDto,

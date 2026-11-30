@@ -591,6 +591,9 @@ pub async fn get_batch_financial_summary<S: AppBackendState>(
     }))
 }
 
+pub mod sync_applier;
+pub use sync_applier::apply_sync;
+
 pub fn router<S: AppBackendState>() -> Router<S> {
     Router::new()
         .route(

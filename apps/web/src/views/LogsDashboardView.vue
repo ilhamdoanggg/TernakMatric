@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
-import { useAuthStore } from "@/stores/authStore";
-import { useLogStore } from "@/stores/logStore";
+import { useAuthStore, useLogStore } from "@/stores";
 import type { SystemLogArchiveDto } from "@/types/logs";
 import LiveLogTerminal from "@/features/logs/LiveLogTerminal.vue";
 import LogArchiveList from "@/features/logs/LogArchiveList.vue";
