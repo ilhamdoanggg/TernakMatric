@@ -1,0 +1,124 @@
+name: Database Migrations & RLS
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migrations-and-rls:
+    name: PostgreSQL 16 Migrations, Role & RLS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start PostgreSQL 16 service
+        run: docker compose up -d postgres --wait
+
+      - name: Run migrations on clean database
+        run: docker compose run --rm db-migrate
+
+      - name: Verify migration idempotency on second pass
+        run: docker compose run --rm db-migrate
+
+      - name: Verify least-privilege role, catalogs, ledger guards & tenant RLS
+        run: |
+          docker compose exec -T \
+            -e PGPASSWORD=ternakmatric_app_dev \
+            postgres psql -h 127.0.0.1 -U ternakmatric_app -d ternakmatric -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          DO $$
+          DECLARE
+            v_is_super boolean;
+            v_bypass_rls boolean;
+            v_cnt bigint;
+            v_org_a uuid := '11111111-1111-4111-8111-111111111111';
+            v_org_b uuid := '22222222-2222-4222-8222-222222222222';
+            v_rejected boolean := false;
+          BEGIN
+            SELECT rolsuper, rolbypassrls
+              INTO v_is_super, v_bypass_rls
+              FROM pg_roles
+             WHERE rolname = 'ternakmatric_app';
+            IF v_is_super IS DISTINCT FROM false OR v_bypass_rls IS DISTINCT FROM false THEN
+              RAISE EXCEPTION 'ternakmatric_app must have NOSUPERUSER NOBYPASSRLS';
+            END IF;
+
+            SELECT count(*) INTO v_cnt FROM roles WHERE organization_id IS NULL;
+            IF v_cnt < 6 THEN
+              RAISE EXCEPTION 'expected >= 6 system roles, got %', v_cnt;
+            END IF;
+
+            SELECT count(*) INTO v_cnt FROM permissions;
+            IF v_cnt <> 9 THEN
+              RAISE EXCEPTION 'expected 9 permissions, got %', v_cnt;
+            END IF;
+
+            SELECT count(*) INTO v_cnt FROM calculation_versions;
+            IF v_cnt < 23 THEN
+              RAISE EXCEPTION 'expected >= 23 calculation_versions, got %', v_cnt;
+            END IF;
+
+            IF has_table_privilege('ternakmatric_app', 'stock_movements', 'UPDATE')
+               OR has_table_privilege('ternakmatric_app', 'stock_movements', 'DELETE')
+               OR has_table_privilege('ternakmatric_app', 'inventory_transaction_lines', 'UPDATE')
+               OR has_table_privilege('ternakmatric_app', 'inventory_transaction_lines', 'DELETE')
+               OR has_table_privilege('ternakmatric_app', 'production_outputs', 'UPDATE')
+               OR has_table_privilege('ternakmatric_app', 'production_outputs', 'DELETE')
+               OR has_table_privilege('ternakmatric_app', 'audit_logs', 'UPDATE')
+               OR has_table_privilege('ternakmatric_app', 'audit_logs', 'DELETE')
+               OR has_table_privilege('ternakmatric_app', 'inventory_transactions', 'DELETE') THEN
+              RAISE EXCEPTION 'append-only ledger privileges leaked to ternakmatric_app';
+            END IF;
+
+            INSERT INTO organizations (id, name, slug) VALUES
+              (v_org_a, 'CI Org A', 'ci-org-a'),
+              (v_org_b, 'CI Org B', 'ci-org-b');
+
+            PERFORM set_config('app.current_organization_id', '', true);
+            SELECT count(*) INTO v_cnt FROM farms;
+            IF v_cnt <> 0 THEN
+              RAISE EXCEPTION 'expected 0 farms visible without tenant context, got %', v_cnt;
+            END IF;
+
+            PERFORM set_config('app.current_organization_id', v_org_a::text, true);
+            INSERT INTO farms (organization_id, code, name)
+            VALUES (v_org_a, 'CI-FARM-A', 'Farm A');
+
+            SELECT count(*) INTO v_cnt FROM farms;
+            IF v_cnt <> 1 THEN
+              RAISE EXCEPTION 'expected 1 farm visible to Org A, got %', v_cnt;
+            END IF;
+
+            BEGIN
+              INSERT INTO farms (organization_id, code, name)
+              VALUES (v_org_b, 'CI-FARM-B', 'Cross Tenant Farm');
+            EXCEPTION WHEN insufficient_privilege THEN
+              v_rejected := true;
+            END;
+            IF NOT v_rejected THEN
+              RAISE EXCEPTION 'RLS WITH CHECK failed to block cross-tenant insert';
+            END IF;
+
+            PERFORM set_config('app.current_organization_id', v_org_b::text, true);
+            SELECT count(*) INTO v_cnt FROM farms;
+            IF v_cnt <> 0 THEN
+              RAISE EXCEPTION 'Org B leaked % farms from Org A', v_cnt;
+            END IF;
+          END $$;
+          ROLLBACK;
+          SQL
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v
