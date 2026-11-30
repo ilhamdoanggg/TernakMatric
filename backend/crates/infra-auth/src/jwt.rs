@@ -62,7 +62,6 @@ pub struct JwtClaims {
     pub exp: i64,
 }
 
-
 #[derive(Debug, Clone)]
 pub struct JwtService {
     cfg: JwtConfig,
