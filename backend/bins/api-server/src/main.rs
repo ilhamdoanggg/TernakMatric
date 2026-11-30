@@ -1,18 +1,18 @@
 use axum::extract::{Path as AxumPath, Query, State};
+use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_core::Stream;
 use infra_auth::{
-    ApiError, AppBackendState, AuthPrincipal, ConflictResolution, JwtConfig, JwtService,
-    Permission, RegisterDeviceRequest, RegisterDeviceResponse, ResolveSyncConflictRequest,
-    SyncApplyFuture, SyncApplyOutcome, SyncCommand, SyncConflictRecord, SyncDomainApplier,
-    SyncPullResponse, SyncPushRequest, SyncPushResponse, SyncService,
+    ApiError, AppBackendState, AuthPrincipal, JwtConfig, JwtService, Permission, SyncApplyFuture,
+    SyncApplyOutcome, SyncCommand, SyncDomainApplier,
 };
 use infra_db::{
     map_sqlx_err, resolve_custom_log_dir, sync_daily_logs_to_db, DailyLogAppender,
     RealtimeLogBroadcaster, SyncLogsResponse, SystemLogArchiveDto, SystemLogContentDto,
 };
+use mod_sync::SyncBackendState;
 use serde::{Deserialize, Serialize};
 use shared_kernel::error::ErrorEnvelope;
 use sqlx::postgres::PgPoolOptions;
@@ -21,11 +21,11 @@ use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use utoipa::{OpenApi, ToSchema};
-use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -45,47 +45,55 @@ impl AppBackendState for AppState {
     }
 }
 
+impl SyncBackendState for AppState {
+    fn sync_applier(&self) -> Arc<dyn SyncDomainApplier> {
+        Arc::new(CompositeSyncApplier)
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HealthResponse {
     pub status: String,
     pub service: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct PullQuery {
-    pub cursor: Option<i64>,
-    pub limit: Option<i64>,
+    pub database: String,
 }
 
 #[utoipa::path(
     get,
     path = "/health",
-    responses((status = 200, body = HealthResponse)),
+    responses(
+        (status = 200, body = HealthResponse),
+        (status = 503, body = HealthResponse)
+    ),
     tag = "System"
 )]
-async fn health() -> Json<HealthResponse> {
-    Json(HealthResponse {
-        status: "ok".into(),
-        service: "ternakmatric-api-server".into(),
-    })
-}
+async fn health(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
+    let db_ok = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(&state.pool),
+    )
+    .await
+    .is_ok_and(|res| res.is_ok());
 
-#[utoipa::path(
-    post,
-    path = "/api/v1/sync/devices",
-    request_body = RegisterDeviceRequest,
-    responses((status = 201, body = RegisterDeviceResponse)),
-    tag = "Offline Sync"
-)]
-async fn sync_register_device(
-    State(state): State<AppState>,
-    auth: AuthPrincipal,
-    Json(req): Json<RegisterDeviceRequest>,
-) -> Result<(axum::http::StatusCode, Json<RegisterDeviceResponse>), ApiError> {
-    let res = SyncService::register_device(&state.pool, &auth.context(), req)
-        .await
-        .map_err(ApiError)?;
-    Ok((axum::http::StatusCode::CREATED, Json(res)))
+    if db_ok {
+        (
+            StatusCode::OK,
+            Json(HealthResponse {
+                status: "ok".into(),
+                service: "ternakmatric-api-server".into(),
+                database: "connected".into(),
+            }),
+        )
+    } else {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(HealthResponse {
+                status: "degraded".into(),
+                service: "ternakmatric-api-server".into(),
+                database: "unavailable".into(),
+            }),
+        )
+    }
 }
 
 struct CompositeSyncApplier;
@@ -104,6 +112,12 @@ impl SyncDomainApplier for CompositeSyncApplier {
                 "production_units" => {
                     mod_enclosure::apply_sync(conn, auth, cmd, force_overwrite_version).await
                 }
+                "species"
+                | "species_production_profiles"
+                | "growth_stages"
+                | "feeding_guidelines" => {
+                    mod_species::apply_sync(conn, auth, cmd, force_overwrite_version).await
+                }
                 "production_batches"
                 | "batch_unit_assignments"
                 | "stock_movements"
@@ -112,9 +126,11 @@ impl SyncDomainApplier for CompositeSyncApplier {
                 | "production_outputs" => {
                     mod_production::apply_sync(conn, auth, cmd, force_overwrite_version).await
                 }
-                "feeding_records" | "inventory_transactions" => {
-                    mod_feeding::apply_sync(conn, auth, cmd).await
-                }
+                "warehouses"
+                | "feed_products"
+                | "feed_unit_conversions"
+                | "feeding_records"
+                | "inventory_transactions" => mod_feeding::apply_sync(conn, auth, cmd).await,
                 "environment_readings" => mod_environment::apply_sync(conn, auth, cmd).await,
                 "mortality_records"
                 | "health_records"
@@ -122,7 +138,9 @@ impl SyncDomainApplier for CompositeSyncApplier {
                 | "biosecurity_logs" => {
                     mod_health::apply_sync(conn, auth, cmd, force_overwrite_version).await
                 }
-                "expenses" | "sales" => mod_finance::apply_sync(conn, auth, cmd).await,
+                "expense_categories" | "expenses" | "sales" => {
+                    mod_finance::apply_sync(conn, auth, cmd).await
+                }
                 "population_balances"
                 | "inventory_balances"
                 | "inventory_transaction_lines" => Ok(SyncApplyOutcome::Rejected {
@@ -137,93 +155,6 @@ impl SyncDomainApplier for CompositeSyncApplier {
             }
         })
     }
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/sync/push",
-    request_body = SyncPushRequest,
-    responses(
-        (status = 200, body = SyncPushResponse),
-        (status = 403, body = ErrorEnvelope),
-        (status = 404, body = ErrorEnvelope)
-    ),
-    tag = "Offline Sync"
-)]
-async fn sync_push(
-    State(state): State<AppState>,
-    auth: AuthPrincipal,
-    Json(req): Json<SyncPushRequest>,
-) -> Result<Json<SyncPushResponse>, ApiError> {
-    let res = SyncService::push_commands(&state.pool, &auth, req, &CompositeSyncApplier)
-        .await
-        .map_err(ApiError)?;
-    Ok(Json(res))
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/sync/pull",
-    responses((status = 200, body = SyncPullResponse)),
-    tag = "Offline Sync"
-)]
-async fn sync_pull(
-    State(state): State<AppState>,
-    auth: AuthPrincipal,
-    Query(q): Query<PullQuery>,
-) -> Result<Json<SyncPullResponse>, ApiError> {
-    let res = SyncService::pull_changes(
-        &state.pool,
-        &auth.context(),
-        q.cursor.unwrap_or(0),
-        q.limit.unwrap_or(100),
-    )
-    .await
-    .map_err(ApiError)?;
-    Ok(Json(res))
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/sync/conflicts",
-    responses((status = 200, body = [SyncConflictRecord])),
-    tag = "Offline Sync"
-)]
-async fn sync_conflicts(
-    State(state): State<AppState>,
-    auth: AuthPrincipal,
-) -> Result<Json<Vec<SyncConflictRecord>>, ApiError> {
-    let rows = SyncService::list_conflicts(&state.pool, &auth.context())
-        .await
-        .map_err(ApiError)?;
-    Ok(Json(rows))
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/sync/conflicts/{id}/resolve",
-    params(("id" = Uuid, Path, description = "Sync Conflict ID")),
-    request_body = ResolveSyncConflictRequest,
-    responses(
-        (status = 200, body = SyncConflictRecord),
-        (status = 400, body = ErrorEnvelope),
-        (status = 404, body = ErrorEnvelope),
-        (status = 409, body = ErrorEnvelope),
-        (status = 422, body = ErrorEnvelope)
-    ),
-    tag = "Offline Sync"
-)]
-async fn sync_resolve_conflict(
-    State(state): State<AppState>,
-    auth: AuthPrincipal,
-    AxumPath(id): AxumPath<Uuid>,
-    Json(req): Json<ResolveSyncConflictRequest>,
-) -> Result<Json<SyncConflictRecord>, ApiError> {
-    let resolved =
-        SyncService::resolve_conflict(&state.pool, &auth, id, req, &CompositeSyncApplier)
-            .await
-            .map_err(ApiError)?;
-    Ok(Json(resolved))
 }
 
 pub struct MpscLogStream {
@@ -404,6 +335,7 @@ struct MergeModuleApis;
 impl utoipa::Modify for MergeModuleApis {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
         for module_api in [
+            mod_sync::SyncApi::openapi(),
             mod_tenant::TenantApi::openapi(),
             mod_enclosure::EnclosureApi::openapi(),
             mod_species::SpeciesApi::openapi(),
@@ -412,6 +344,10 @@ impl utoipa::Modify for MergeModuleApis {
             mod_environment::EnvironmentApi::openapi(),
             mod_health::HealthApi::openapi(),
             mod_finance::FinanceApi::openapi(),
+            mod_analytics::AnalyticsApi::openapi(),
+            mod_notifications::NotificationsApi::openapi(),
+            mod_attachments::AttachmentsApi::openapi(),
+            mod_linkage::LinkageApi::openapi(),
         ] {
             openapi.merge(module_api);
         }
@@ -426,13 +362,11 @@ impl utoipa::Modify for MergeModuleApis {
         description = "Multi-tenant Smart Animal Production Management Platform API"
     ),
     paths(
-        health, sync_register_device, sync_push, sync_pull, sync_conflicts, sync_resolve_conflict,
+        health,
         list_system_logs, get_system_log_content, sync_system_logs, stream_system_logs
     ),
     components(schemas(
-        HealthResponse, RegisterDeviceRequest, RegisterDeviceResponse,
-        SyncPushRequest, SyncPushResponse, SyncPullResponse, SyncConflictRecord,
-        ConflictResolution, ResolveSyncConflictRequest, ErrorEnvelope,
+        HealthResponse, ErrorEnvelope,
         SystemLogArchiveDto, SystemLogContentDto, SyncLogsResponse,
         ListLogsQuery, LogContentQuery
     )),
@@ -448,14 +382,6 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/api-docs/openapi.json", get(openapi_json))
-        .route("/api/v1/sync/devices", post(sync_register_device))
-        .route("/api/v1/sync/push", post(sync_push))
-        .route("/api/v1/sync/pull", get(sync_pull))
-        .route("/api/v1/sync/conflicts", get(sync_conflicts))
-        .route(
-            "/api/v1/sync/conflicts/{id}/resolve",
-            post(sync_resolve_conflict),
-        )
         .route("/api/v1/system/logs", get(list_system_logs))
         .route(
             "/api/v1/system/logs/{file_name}/content",
@@ -463,6 +389,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/v1/system/logs/sync", post(sync_system_logs))
         .route("/api/v1/system/logs/stream", get(stream_system_logs))
+        .merge(mod_sync::router::<AppState>())
         .merge(mod_tenant::router::<AppState>())
         .merge(mod_enclosure::router::<AppState>())
         .merge(mod_species::router::<AppState>())
@@ -471,6 +398,10 @@ pub fn build_router(state: AppState) -> Router {
         .merge(mod_environment::router::<AppState>())
         .merge(mod_health::router::<AppState>())
         .merge(mod_finance::router::<AppState>())
+        .merge(mod_analytics::router::<AppState>())
+        .merge(mod_notifications::router::<AppState>())
+        .merge(mod_attachments::router::<AppState>())
+        .merge(mod_linkage::router::<AppState>())
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)
@@ -515,7 +446,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = AppState {
         pool,
-        jwt: JwtService::new(JwtConfig::from_env()),
+        jwt: JwtService::new(JwtConfig::from_env()?),
         log_broadcaster: broadcaster,
         log_dir,
     };
@@ -539,6 +470,15 @@ mod tests {
         let json = serde_json::to_string(&spec).unwrap();
         assert!(!json.contains("\"//"));
         assert!(json.contains("\"/api/v1/auth/refresh\""));
+        assert!(json.contains("\"/api/v1/auth/logout\""));
+        assert!(json.contains("\"/api/v1/auth/accept-invite\""));
+        assert!(json.contains("\"/api/v1/plans\""));
+        assert!(json.contains("\"/api/v1/subscriptions/current\""));
+        assert!(json.contains("\"/api/v1/admin/plans\""));
+        assert!(json.contains("\"/api/v1/admin/subscriptions\""));
+        assert!(json.contains("\"/api/v1/admin/organizations/{id}/subscription\""));
+        assert!(json.contains("\"/api/v1/admin/unit-types\""));
+        assert!(json.contains("\"/api/v1/admin/species\""));
         assert!(json.contains("\"refresh_token\""));
         assert!(json.contains("\"/api/v1/unit-types\""));
         assert!(json.contains("\"/api/v1/production-systems\""));
@@ -554,6 +494,8 @@ mod tests {
         assert!(json.contains("\"transfer_batch\""));
         assert!(json.contains("\"/api/v1/batches/{id}/harvest-forecast\""));
         assert!(json.contains("\"forecast_batch_harvest\""));
+        assert!(json.contains("\"/api/v1/batches/{id}/stock-movements\""));
+        assert!(json.contains("\"/api/v1/stock-movements/{id}/reverse\""));
         assert!(json.contains("\"/api/v1/batches/{batch_id}/tags/{tag_id}\""));
         assert!(json.contains("\"update_individual_tag\""));
         assert!(json.contains("\"/api/v1/batches/{id}/growth-samples\""));
@@ -563,7 +505,12 @@ mod tests {
         assert!(json.contains("\"/api/v1/feed-products/{id}/conversions\""));
         assert!(json.contains("\"/api/v1/feed-products/{id}/conversions/{from_unit}/{to_unit}\""));
         assert!(json.contains("\"/api/v1/inventory/balances\""));
+        assert!(json.contains("\"/api/v1/inventory/transactions\""));
+        assert!(json.contains("\"/api/v1/inventory/transactions/{id}/post\""));
+        assert!(json.contains("\"/api/v1/inventory/transactions/{id}/void\""));
+        assert!(json.contains("\"/api/v1/inventory/transactions/{id}/reverse\""));
         assert!(json.contains("\"/api/v1/feeding\""));
+        assert!(json.contains("\"/api/v1/batches/{id}/environment\""));
         assert!(json.contains("\"/api/v1/environment/readings\""));
         assert!(json.contains("\"/api/v1/batches/{id}/vaccinations\""));
         assert!(json.contains("\"/api/v1/batches/{id}/health-records\""));
@@ -578,6 +525,8 @@ mod tests {
         assert!(json.contains("\"/api/v1/finance/sales\""));
         assert!(json.contains("\"list_sales\""));
         assert!(json.contains("\"/api/v1/batches/{id}/financial-summary\""));
+        assert!(json.contains("\"/api/v1/sync/devices\""));
+        assert!(json.contains("\"/api/v1/sync/devices/{id}/revoke\""));
         assert!(json.contains("\"/api/v1/sync/push\""));
         assert!(json.contains("\"/api/v1/sync/conflicts/{id}/resolve\""));
         assert!(json.contains("\"sync_resolve_conflict\""));
@@ -587,5 +536,40 @@ mod tests {
         assert!(json.contains("\"/api/v1/system/logs/{file_name}/content\""));
         assert!(json.contains("\"/api/v1/system/logs/sync\""));
         assert!(json.contains("\"/api/v1/system/logs/stream\""));
+        assert!(json.contains("\"/api/v1/iot/devices\""));
+        assert!(json.contains("\"/api/v1/iot/devices/{id}/rotate-key\""));
+        assert!(json.contains("\"/api/v1/iot/ingest\""));
+        assert!(json.contains("\"/api/v1/analytics/overview\""));
+        assert!(json.contains("\"/api/v1/analytics/feed-stock-projections\""));
+        assert!(json.contains("\"/api/v1/analytics/comparisons\""));
+        assert!(json.contains("\"/api/v1/analytics/calculation-runs\""));
+        assert!(json.contains("\"/api/v1/analytics/batches/{id}/snapshot\""));
+        assert!(json.contains("\"/api/v1/batches/{id}/analytics\""));
+        assert!(json.contains("\"/api/v1/batches/{id}/break-even-simulation\""));
+        assert!(json.contains("\"/api/v1/batches/{id}/ration-plan\""));
+        assert!(json.contains("\"/api/v1/batches/{id}/feeding-variance\""));
+        assert!(json.contains("\"/api/v1/notifications\""));
+        assert!(json.contains("\"/api/v1/notifications/{id}/read\""));
+        assert!(json.contains("\"/api/v1/notifications/read-all\""));
+        assert!(json.contains("\"/api/v1/notifications/preferences\""));
+        assert!(json.contains("\"/api/v1/attachments\""));
+        assert!(json.contains("\"/api/v1/attachments/{id}\""));
+        assert!(json.contains("\"/api/v1/attachments/{id}/content\""));
+        assert!(json.contains("\"/api/v1/finance/accounts\""));
+        assert!(json.contains("\"/api/v1/finance/accounts/{id}\""));
+        assert!(json.contains("\"/api/v1/finance/accounts/{id}/ledger\""));
+        assert!(json.contains("\"/api/v1/finance/accounts/transfer\""));
+        assert!(json.contains("\"/api/v1/linkage/suppliers\""));
+        assert!(json.contains("\"/api/v1/linkage/suppliers/{id}/catalog\""));
+        assert!(json.contains("\"/api/v1/linkage/group-buying-pools\""));
+        assert!(json.contains("\"/api/v1/linkage/purchase-orders\""));
+        assert!(json.contains("\"/api/v1/linkage/purchase-orders/{id}/status\""));
+        assert!(json.contains("\"/api/v1/linkage/purchase-orders/{id}/receive\""));
+        assert!(json.contains("\"/api/v1/linkage/buyers\""));
+        assert!(json.contains("\"/api/v1/linkage/harvest-listings\""));
+        assert!(json.contains("\"/api/v1/batches/{id}/traceability\""));
+        assert!(json.contains("\"/api/v1/linkage/offtake-offers\""));
+        assert!(json.contains("\"/api/v1/linkage/offtake-offers/{id}/respond\""));
+        assert!(json.contains("\"/api/v1/linkage/offtake-offers/{id}/fulfill\""));
     }
 }

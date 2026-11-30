@@ -1,29 +1,46 @@
-import { createWebApiClient } from "@/lib/api";
+import { defaultApiClientFactory, type ApiClientFactory } from "./client";
 import type {
   AuthTokenResponse,
+  CreateOrganizationRequest,
+  InviteMemberRequest,
   LoginRequest,
+  MemberDto,
+  OrganizationDto,
   RefreshTokenRequest,
   RegisterRequest,
 } from "@/types/auth";
 
 export class AuthService {
-  private getClient() {
-    return createWebApiClient();
+  constructor(
+    private readonly getClient: ApiClientFactory = defaultApiClientFactory(),
+  ) {}
+
+  login(payload: LoginRequest): Promise<AuthTokenResponse> {
+    return this.getClient().login(payload);
   }
 
-  async login(payload: LoginRequest): Promise<AuthTokenResponse> {
-    const client = this.getClient();
-    return client.login(payload);
+  register(payload: RegisterRequest): Promise<AuthTokenResponse> {
+    return this.getClient().register(payload);
   }
 
-  async register(payload: RegisterRequest): Promise<AuthTokenResponse> {
-    const client = this.getClient();
-    return client.register(payload);
+  refreshToken(payload: RefreshTokenRequest): Promise<AuthTokenResponse> {
+    return this.getClient().refreshToken(payload);
   }
 
-  async refreshToken(payload: RefreshTokenRequest): Promise<AuthTokenResponse> {
-    const client = this.getClient();
-    return client.refreshToken(payload);
+  listOrganizations(): Promise<OrganizationDto[]> {
+    return this.getClient().listOrganizations();
+  }
+
+  createOrganization(payload: CreateOrganizationRequest): Promise<OrganizationDto> {
+    return this.getClient().createOrganization(payload);
+  }
+
+  listMembers(organizationId: string): Promise<MemberDto[]> {
+    return this.getClient().listMembers(organizationId);
+  }
+
+  addMember(organizationId: string, payload: InviteMemberRequest): Promise<MemberDto> {
+    return this.getClient().addMember(organizationId, payload);
   }
 }
 

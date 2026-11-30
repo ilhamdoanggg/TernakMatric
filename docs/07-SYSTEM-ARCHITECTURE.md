@@ -35,12 +35,14 @@ flowchart LR
 Aturan arah ketergantungan (*dependency rule*):
 1. `shared-kernel` dan `mod-calculation` **tidak boleh** bergantung pada `sqlx`, `axum`, atau crate I/O jaringan.
 2. `infra-db` dan `infra-auth` hanya bergantung pada `shared-kernel` dan pustaka infrastruktur (`sqlx`, `axum`, `jsonwebtoken`).
-3. Modul bisnis (`mod-tenant`, `mod-enclosure`, `mod-species`, `mod-production`, `mod-feeding`, `mod-environment`, `mod-health`, `mod-finance`) bergantung pada `shared-kernel`, `infra-db`, `infra-auth`, dan `mod-calculation` sesuai kebutuhan—tanpa akses silang tabel milik modul lain secara langsung tanpa kontrak yang jelas.
+3. Modul bisnis (`mod-tenant`, `mod-enclosure`, `mod-species`, `mod-production`, `mod-feeding`, `mod-environment`, `mod-health`, `mod-finance`, `mod-analytics`, `mod-notifications`, `mod-attachments`, `mod-linkage`, `mod-sync`) bergantung pada `shared-kernel`, `infra-db` (+ `infra-outbox`), `infra-auth`, dan `mod-calculation` sesuai kebutuhan—tanpa akses silang atau ketergantungan siklik antar crate `mod-*`.
 4. `bins/api-server` merangkai router Axum, state aplikasi, dan dokumen OpenAPI `utoipa` gabungan seluruh modul.
-5. `bins/worker` menjalankan tugas latar belakang periodik:
-   - **Daily Snapshot**: menghitung dan menyimpan `calculation_runs` harian (biomassa, FCR, ADG, SGR, HPP).
-   - **Vaccination Reminder**: mendeteksi jadwal vaksin jatuh tempo (H-3, H-1, overdue) dan menerbitkan event notifikasi/outbox.
-   - **Alert Engine**: mengevaluasi anomali mortalitas, stok pakan menipis, serta pembacaan lingkungan di luar rentang profil spesies.
+5. `bins/worker` menjalankan tugas latar belakang periodik terjadwal terpisah:
+   - **Daily Snapshot** (`snapshots.rs`, terdeduplikasi harian via `snapshot_date`): menghitung dan menyimpan `calculation_runs` harian untuk biomassa, populasi, SR/MR, `daily_mortality_rate`, `escalation_status`, `ration_requirement`, `feeding_variance`, ADG/SGR, FCR, *egg rate*, *milk yield*, HPP, profitabilitas, `break_even_price`, forecast panen (H-14), serta utilisasi kapasitas kandang/kolam multi-unit memakai `parameter_version` profil spesies.
+   - **Vaccination Reminder & Alert Engine** (`alerts.rs`): mendeteksi jadwal vaksin jatuh tempo (H-3, H-1, H-0, overdue), lonjakan mortalitas (`evaluate_mortality_spike`), pembacaan lingkungan di luar rentang profil spesies (`evaluate_environment_reading`), proyeksi reorder point stok pakan/perlengkapan (`compute_feed_stock_projection`), serta lot kedaluwarsa dan menerbitkan alert terdeduplikasi ke `outbox_events`.
+   - **Ledger Reconciliation** (`reconciliation.rs`): merekonsiliasi `stock_movements` vs `population_balances` serta `inventory_transaction_lines` vs `inventory_balances`.
+   - **Offline Sync Queue** (`sync_worker.rs`): memproses antrean `sync_operations` berstatus `pending` dengan pemeriksaan RBAC perangkat.
+   - **Outbox Dispatcher** (`outbox.rs`): mendistribusikan event belum terbit ke `notifications` (`in_app` + `pg_notify`, serta `webhook`/`email`/`push`/`whatsapp` sesuai `notification_preferences` & URL gateway terkonfigurasi) lalu mengisi `outbox_events.published_at`.
 
 ---
 

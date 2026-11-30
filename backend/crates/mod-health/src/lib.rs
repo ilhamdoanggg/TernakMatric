@@ -1,13 +1,44 @@
 use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
 use axum::routing::{get, patch};
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
-use infra_auth::{ApiError, AppBackendState, AuthPrincipal, Permission};
-use infra_db::{map_sqlx_err, AuditLogger};
+use infra_auth::{require_idempotency_key, ApiError, AppBackendState, AuthPrincipal, Permission};
+use infra_db::{map_sqlx_err, AuditLogger, OutboxWriter};
+use mod_calculation::{
+    evaluate_mortality_spike, extract_profile_decimal, AlertSeverity, MortalitySpikeEvaluation,
+    MortalitySpikeInput,
+};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use shared_kernel::AppError;
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
+
+pub(crate) async fn ensure_batch_writable_for_health(
+    conn: &mut sqlx::PgConnection,
+    org_id: Uuid,
+    batch_id: Uuid,
+) -> Result<(), AppError> {
+    let status_opt: Option<String> = sqlx::query_scalar(
+        "SELECT status FROM production_batches WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(org_id)
+    .bind(batch_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_sqlx_err)?;
+
+    let Some(status) = status_opt else {
+        return Err(AppError::NotFound("batch not found".into()));
+    };
+    if matches!(status.as_str(), "completed" | "cancelled") {
+        return Err(AppError::Validation(format!(
+            "batch has terminal status '{status}'; health and mortality writes are not allowed"
+        )));
+    }
+    Ok(())
+}
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct CreateVaccinationScheduleRequest {
@@ -96,7 +127,10 @@ pub struct RecordMortalityRequest {
     pub occurred_at: DateTime<Utc>,
     pub suspected_cause: Option<String>,
     pub notes: Option<String>,
-    pub idempotency_key: Uuid,
+    #[serde(default)]
+    pub tag_ids: Option<Vec<Uuid>>,
+    #[serde(default)]
+    pub idempotency_key: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -104,6 +138,8 @@ pub struct MortalityResponse {
     pub id: Uuid,
     pub stock_movement_id: Uuid,
     pub remaining_population: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spike_alert: Option<MortalitySpikeEvaluation>,
     pub created_at: DateTime<Utc>,
     pub created_by: Option<Uuid>,
 }
@@ -201,6 +237,9 @@ pub async fn schedule_vaccination<S: AppBackendState>(
         .begin_tx(state.pool())
         .await
         .map_err(ApiError)?;
+    ensure_batch_writable_for_health(&mut tx, auth.organization_id.0, batch_id)
+        .await
+        .map_err(ApiError)?;
     let row: VaccinationScheduleDto = sqlx::query_as(
         r#"
         INSERT INTO vaccination_schedules (
@@ -224,6 +263,18 @@ pub async fn schedule_vaccination<S: AppBackendState>(
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
+    let row_val = serde_json::to_value(&row).unwrap_or_default();
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "vaccination_schedules",
+        row.id,
+        "vaccination_schedules.created",
+        row_val.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -232,7 +283,7 @@ pub async fn schedule_vaccination<S: AppBackendState>(
         "vaccination_schedules",
         Some(row.id),
         None,
-        Some(serde_json::to_value(&row).unwrap_or_default()),
+        Some(row_val),
     )
     .await
     .map_err(ApiError)?;
@@ -298,6 +349,18 @@ pub async fn update_vaccination_status<S: AppBackendState>(
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
+    let after_val = serde_json::to_value(&after).unwrap_or_default();
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "vaccination_schedules",
+        id,
+        "vaccination_schedules.updated",
+        after_val.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -306,7 +369,7 @@ pub async fn update_vaccination_status<S: AppBackendState>(
         "vaccination_schedules",
         Some(id),
         Some(serde_json::to_value(&before).unwrap_or_default()),
-        Some(serde_json::to_value(&after).unwrap_or_default()),
+        Some(after_val),
     )
     .await
     .map_err(ApiError)?;
@@ -374,6 +437,9 @@ pub async fn record_health_event<S: AppBackendState>(
         .begin_tx(state.pool())
         .await
         .map_err(ApiError)?;
+    ensure_batch_writable_for_health(&mut tx, auth.organization_id.0, batch_id)
+        .await
+        .map_err(ApiError)?;
     let row: HealthRecordDto = sqlx::query_as(
         r#"
         INSERT INTO health_records (
@@ -397,6 +463,18 @@ pub async fn record_health_event<S: AppBackendState>(
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
+    let row_val = serde_json::to_value(&row).unwrap_or_default();
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "health_records",
+        row.id,
+        "health_records.created",
+        row_val.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -405,7 +483,7 @@ pub async fn record_health_event<S: AppBackendState>(
         "health_records",
         Some(row.id),
         None,
-        Some(serde_json::to_value(&row).unwrap_or_default()),
+        Some(row_val),
     )
     .await
     .map_err(ApiError)?;
@@ -464,18 +542,32 @@ pub async fn list_mortalities<S: AppBackendState>(
 pub async fn record_mortality<S: AppBackendState>(
     State(state): State<S>,
     auth: AuthPrincipal,
+    headers: HeaderMap,
     Path(batch_id): Path<Uuid>,
     Json(req): Json<RecordMortalityRequest>,
 ) -> Result<(axum::http::StatusCode, Json<MortalityResponse>), ApiError> {
     auth.require(Permission::HealthWrite).map_err(ApiError)?;
+    let idempotency_key =
+        require_idempotency_key(&headers, req.idempotency_key).map_err(ApiError)?;
     if req.quantity <= 0 {
         return Err(ApiError(AppError::Validation(
             "mortality quantity must be > 0".into(),
         )));
     }
+    if let Some(ref tags) = req.tag_ids {
+        if tags.len() != req.quantity as usize {
+            return Err(ApiError(AppError::Validation(
+                "when tag_ids are provided, tag_ids length must match mortality quantity".into(),
+            )));
+        }
+    }
     let mut tx = auth
         .context()
         .begin_tx(state.pool())
+        .await
+        .map_err(ApiError)?;
+
+    ensure_batch_writable_for_health(&mut tx, auth.organization_id.0, batch_id)
         .await
         .map_err(ApiError)?;
 
@@ -510,7 +602,7 @@ pub async fn record_mortality<S: AppBackendState>(
     .bind(-req.quantity)
     .bind(req.occurred_at)
     .bind(&req.suspected_cause)
-    .bind(req.idempotency_key)
+    .bind(idempotency_key)
     .bind(auth.user_id.0)
     .fetch_one(&mut *tx)
     .await
@@ -526,6 +618,28 @@ pub async fn record_mortality<S: AppBackendState>(
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
+
+    if let Some(ref tags) = req.tag_ids {
+        let updated = sqlx::query(
+            r#"
+            UPDATE individual_tags
+            SET status = 'deceased', version = version + 1, updated_by = $4
+            WHERE organization_id = $1 AND batch_id = $2 AND status = 'active' AND id = ANY($3)
+            "#,
+        )
+        .bind(auth.organization_id.0)
+        .bind(batch_id)
+        .bind(tags)
+        .bind(auth.user_id.0)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError(map_sqlx_err(e)))?;
+        if updated.rows_affected() != tags.len() as u64 {
+            return Err(ApiError(AppError::Validation(
+                "one or more tag_ids were not found as active tags in this batch".into(),
+            )));
+        }
+    }
 
     let (mortality_id, created_at, created_by): (Uuid, DateTime<Utc>, Option<Uuid>) = sqlx::query_as(
         r#"
@@ -548,6 +662,34 @@ pub async fn record_mortality<S: AppBackendState>(
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
+    let payload = serde_json::json!({
+        "id": mortality_id,
+        "batch_id": batch_id,
+        "stock_movement_id": movement_id,
+        "population": remaining,
+        "mortality": req.quantity,
+    });
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "mortality_records",
+        mortality_id,
+        "mortality_records.created",
+        payload.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
+    let spike_alert = evaluate_and_emit_mortality_spike(
+        &mut tx,
+        auth.organization_id,
+        batch_id,
+        current_pop,
+        req.occurred_at,
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -556,7 +698,7 @@ pub async fn record_mortality<S: AppBackendState>(
         "mortality_records",
         Some(mortality_id),
         Some(serde_json::json!({ "population": current_pop })),
-        Some(serde_json::json!({ "population": remaining, "mortality": req.quantity })),
+        Some(payload),
     )
     .await
     .map_err(ApiError)?;
@@ -568,10 +710,168 @@ pub async fn record_mortality<S: AppBackendState>(
             id: mortality_id,
             stock_movement_id: movement_id,
             remaining_population: remaining,
+            spike_alert,
             created_at,
             created_by,
         }),
     ))
+}
+
+pub(crate) async fn evaluate_and_emit_mortality_spike(
+    conn: &mut sqlx::PgConnection,
+    org: shared_kernel::OrganizationId,
+    batch_id: Uuid,
+    pop_before_event: i32,
+    occurred_at: DateTime<Utc>,
+) -> Result<Option<MortalitySpikeEvaluation>, AppError> {
+    let batch_meta: Option<(String, Option<i32>, Option<serde_json::Value>)> = sqlx::query_as(
+        r#"
+        SELECT b.batch_code, spp.version, spp.parameters
+        FROM production_batches b
+        LEFT JOIN species_production_profiles spp
+          ON spp.id = b.production_profile_id
+         AND spp.organization_id = b.organization_id
+        WHERE b.organization_id = $1 AND b.id = $2
+        "#,
+    )
+    .bind(org.0)
+    .bind(batch_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_sqlx_err)?;
+
+    let Some((batch_code, param_ver, Some(params))) = batch_meta else {
+        return Ok(None);
+    };
+
+    let day_start = occurred_at
+        .date_naive()
+        .and_hms_opt(0, 0, 0)
+        .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
+        .unwrap_or(occurred_at);
+    let week_start = day_start - chrono::Duration::days(7);
+
+    let daily_deaths: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COALESCE(SUM(quantity), 0)::bigint
+        FROM mortality_records
+        WHERE organization_id = $1 AND batch_id = $2
+          AND occurred_at >= $3 AND occurred_at <= $4
+        "#,
+    )
+    .bind(org.0)
+    .bind(batch_id)
+    .bind(day_start)
+    .bind(occurred_at)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(map_sqlx_err)?;
+
+    let trailing_7d_deaths: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COALESCE(SUM(quantity), 0)::bigint
+        FROM mortality_records
+        WHERE organization_id = $1 AND batch_id = $2
+          AND occurred_at >= $3 AND occurred_at < $4
+        "#,
+    )
+    .bind(org.0)
+    .bind(batch_id)
+    .bind(week_start)
+    .bind(day_start)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(map_sqlx_err)?;
+
+    let (cumulative_mort, net_stocked): (i64, i64) = sqlx::query_as(
+        r#"
+        SELECT
+          GREATEST(0,
+            COALESCE(SUM(CASE WHEN sm.movement_type = 'mortality' THEN -sm.quantity_delta
+                              WHEN sm.movement_type = 'reversal' AND orig.movement_type = 'mortality' THEN -sm.quantity_delta
+                              ELSE 0 END), 0)
+          )::bigint,
+          GREATEST(1,
+            COALESCE(SUM(CASE WHEN sm.movement_type IN ('initial_stock','additional_stock','birth','purchase','transfer_in') THEN sm.quantity_delta
+                              WHEN sm.movement_type = 'reversal' AND orig.movement_type IN ('initial_stock','additional_stock','birth','purchase','transfer_in') THEN sm.quantity_delta
+                              ELSE 0 END), 0)
+          )::bigint
+        FROM stock_movements sm
+        LEFT JOIN stock_movements orig
+          ON orig.organization_id = sm.organization_id AND orig.id = sm.reversal_of
+        WHERE sm.organization_id = $1 AND sm.batch_id = $2
+        "#,
+    )
+    .bind(org.0)
+    .bind(batch_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(map_sqlx_err)?;
+
+    let start_of_day_pop = i64::from(pop_before_event).max(daily_deaths).max(1);
+    let trailing_avg = Decimal::from(trailing_7d_deaths) / Decimal::from(7);
+
+    let max_daily_pct = extract_profile_decimal(
+        &params,
+        &[
+            "max_daily_mortality_percent",
+            "daily_mortality_alert_percent",
+        ],
+    );
+    let max_cum_pct = extract_profile_decimal(
+        &params,
+        &[
+            "max_cumulative_mortality_percent",
+            "cumulative_mortality_alert_percent",
+        ],
+    );
+    let spike_mult =
+        extract_profile_decimal(&params, &["mortality_spike_multiplier", "spike_multiplier"]);
+
+    if max_daily_pct.is_none() && max_cum_pct.is_none() && spike_mult.is_none() {
+        return Ok(None);
+    }
+
+    let eval = evaluate_mortality_spike(
+        &MortalitySpikeInput {
+            daily_mortality: daily_deaths,
+            start_of_day_population: start_of_day_pop,
+            trailing_avg_daily_mortality: trailing_avg,
+            cumulative_mortality: cumulative_mort,
+            total_stocked: net_stocked,
+            max_daily_mortality_percent: max_daily_pct,
+            max_cumulative_mortality_percent: max_cum_pct,
+            spike_multiplier: spike_mult,
+        },
+        param_ver,
+        occurred_at,
+    )
+    .map_err(|e| AppError::Validation(e.to_string()))?;
+
+    if eval.value.is_spike {
+        let dedup = format!("mort:spike:{batch_id}:{}", occurred_at.date_naive());
+        OutboxWriter::append_dedup(
+            conn,
+            org,
+            "production_batches",
+            batch_id,
+            "alert.mortality_spike",
+            serde_json::json!({
+                "batch_id": batch_id,
+                "batch_code": batch_code,
+                "daily_mortality": eval.value.daily_mortality,
+                "daily_mortality_rate_percent": eval.value.daily_mortality_rate_percent,
+                "cumulative_mortality_rate_percent": eval.value.cumulative_mortality_rate_percent,
+                "reasons": eval.value.reasons,
+                "severity": eval.value.severity.as_str(),
+                "parameter_version": eval.parameter_version,
+            }),
+            &dedup,
+        )
+        .await?;
+    }
+
+    Ok(Some(eval.value))
 }
 
 #[utoipa::path(
@@ -674,6 +974,18 @@ pub async fn record_biosecurity_log<S: AppBackendState>(
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
+    let row_val = serde_json::to_value(&row).unwrap_or_default();
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "biosecurity_logs",
+        row.id,
+        "biosecurity_logs.created",
+        row_val.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -682,7 +994,7 @@ pub async fn record_biosecurity_log<S: AppBackendState>(
         "biosecurity_logs",
         Some(row.id),
         None,
-        Some(serde_json::to_value(&row).unwrap_or_default()),
+        Some(row_val),
     )
     .await
     .map_err(ApiError)?;
@@ -740,6 +1052,8 @@ pub fn router<S: AppBackendState>() -> Router<S> {
         MortalityRecordDto,
         RecordMortalityRequest,
         MortalityResponse,
+        MortalitySpikeEvaluation,
+        AlertSeverity,
         CreateBiosecurityLogRequest,
         BiosecurityLogDto
     ))

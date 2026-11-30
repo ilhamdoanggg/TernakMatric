@@ -15,6 +15,8 @@ fn default_access_token_kind() -> JwtTokenKind {
     JwtTokenKind::Access
 }
 
+const DEV_FALLBACK_SECRET: &str = "ternakmatric-dev-secret-change-in-prod";
+
 #[derive(Debug, Clone)]
 pub struct JwtConfig {
     pub secret: String,
@@ -24,29 +26,85 @@ pub struct JwtConfig {
 }
 
 impl JwtConfig {
-    pub fn from_env() -> Self {
-        let secret = std::env::var("JWT_SECRET")
-            .unwrap_or_else(|_| "ternakmatric-dev-secret-change-in-prod".to_string());
-        let refresh_secret = std::env::var("JWT_REFRESH_SECRET")
-            .ok()
-            .filter(|v| !v.trim().is_empty())
-            .unwrap_or_else(|| format!("{secret}:refresh"));
-        let ttl_minutes = std::env::var("JWT_TTL_MINUTES")
-            .ok()
+    pub fn from_env() -> Result<Self, AppError> {
+        let app_env = std::env::var("APP_ENV")
+            .or_else(|_| std::env::var("TERNAKMATRIC_ENV"))
+            .or_else(|_| std::env::var("RUST_ENV"))
+            .ok();
+        let jwt_secret = std::env::var("JWT_SECRET").ok();
+        let refresh_secret = std::env::var("JWT_REFRESH_SECRET").ok();
+        let ttl_minutes = std::env::var("JWT_TTL_MINUTES").ok();
+        let refresh_ttl_days = std::env::var("JWT_REFRESH_TTL_DAYS").ok();
+        Self::from_env_map(
+            app_env.as_deref(),
+            jwt_secret.as_deref(),
+            refresh_secret.as_deref(),
+            ttl_minutes.as_deref(),
+            refresh_ttl_days.as_deref(),
+        )
+    }
+
+    pub fn from_env_map(
+        app_env: Option<&str>,
+        jwt_secret: Option<&str>,
+        jwt_refresh_secret: Option<&str>,
+        ttl_minutes_raw: Option<&str>,
+        refresh_ttl_days_raw: Option<&str>,
+    ) -> Result<Self, AppError> {
+        let env_normalized = app_env.map(str::trim).unwrap_or("").to_ascii_lowercase();
+        let is_strict_env = !env_normalized.is_empty()
+            && !matches!(
+                env_normalized.as_str(),
+                "dev" | "development" | "local" | "test"
+            );
+
+        let secret_trimmed = jwt_secret.map(str::trim).filter(|s| !s.is_empty());
+        let secret = match secret_trimmed {
+            Some(s) => {
+                if is_strict_env && (s == DEV_FALLBACK_SECRET || s.len() < 32) {
+                    return Err(AppError::Internal(
+                        "JWT_SECRET in production/staging must be at least 32 characters and must not use the dev fallback secret".into(),
+                    ));
+                }
+                s.to_string()
+            }
+            None => {
+                if is_strict_env {
+                    return Err(AppError::Internal(
+                        "JWT_SECRET environment variable is required outside dev/local/test environments".into(),
+                    ));
+                }
+                DEV_FALLBACK_SECRET.to_string()
+            }
+        };
+
+        let refresh_trimmed = jwt_refresh_secret.map(str::trim).filter(|s| !s.is_empty());
+        let refresh_secret = match refresh_trimmed {
+            Some(r) => {
+                if is_strict_env && (r == DEV_FALLBACK_SECRET || r.len() < 32) {
+                    return Err(AppError::Internal(
+                        "JWT_REFRESH_SECRET in production/staging must be at least 32 characters and must not use the dev fallback secret".into(),
+                    ));
+                }
+                r.to_string()
+            }
+            None => format!("{secret}:refresh"),
+        };
+
+        let ttl_minutes = ttl_minutes_raw
             .and_then(|v| v.parse().ok())
             .filter(|&v| v > 0)
             .unwrap_or(60 * 24);
-        let refresh_ttl_days = std::env::var("JWT_REFRESH_TTL_DAYS")
-            .ok()
+        let refresh_ttl_days = refresh_ttl_days_raw
             .and_then(|v| v.parse().ok())
             .filter(|&v| v > 0)
             .unwrap_or(30);
-        Self {
+        Ok(Self {
             secret,
             refresh_secret,
             ttl_minutes,
             refresh_ttl_days,
-        }
+        })
     }
 }
 
@@ -203,5 +261,33 @@ mod tests {
             svc.verify_refresh_token(&access),
             Err(AppError::Unauthorized(_))
         ));
+    }
+
+    #[test]
+    fn test_jwt_config_rejects_missing_or_weak_secret_in_production() {
+        assert!(JwtConfig::from_env_map(Some("dev"), None, None, None, None).is_ok());
+        assert!(JwtConfig::from_env_map(None, None, None, None, None).is_ok());
+        assert!(JwtConfig::from_env_map(Some("production"), None, None, None, None).is_err());
+        assert!(JwtConfig::from_env_map(
+            Some("production"),
+            Some(DEV_FALLBACK_SECRET),
+            None,
+            None,
+            None
+        )
+        .is_err());
+        assert!(
+            JwtConfig::from_env_map(Some("staging"), Some("too-short"), None, None, None).is_err()
+        );
+        let prod = JwtConfig::from_env_map(
+            Some("production"),
+            Some("a-very-strong-production-secret-at-least-32-chars"),
+            None,
+            Some("60"),
+            Some("14"),
+        )
+        .unwrap();
+        assert_eq!(prod.ttl_minutes, 60);
+        assert_eq!(prod.refresh_ttl_days, 14);
     }
 }

@@ -1,6 +1,6 @@
 use crate::{
-    BiosecurityLogDto, HealthRecordDto, MortalityResponse, UpdateVaccinationStatusRequest,
-    VaccinationScheduleDto,
+    ensure_batch_writable_for_health, BiosecurityLogDto, HealthRecordDto, MortalityResponse,
+    UpdateVaccinationStatusRequest, VaccinationScheduleDto,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use infra_auth::{
@@ -99,6 +99,7 @@ async fn apply_mortality(
             "mortality quantity must be > 0".into(),
         ));
     }
+    ensure_batch_writable_for_health(conn, auth.organization_id.0, req.batch_id).await?;
 
     let current_pop_opt: Option<i32> = sqlx::query_scalar(
         "SELECT quantity FROM population_balances WHERE organization_id = $1 AND batch_id = $2 FOR UPDATE",
@@ -187,10 +188,20 @@ async fn apply_mortality(
         .await
         .map_err(map_sqlx_err)?;
 
+    let spike_alert = crate::evaluate_and_emit_mortality_spike(
+        &mut *conn,
+        auth.organization_id,
+        req.batch_id,
+        current_pop,
+        occurred_at,
+    )
+    .await?;
+
     let resp = MortalityResponse {
         id: mortality_id,
         stock_movement_id: movement_id,
         remaining_population: remaining,
+        spike_alert,
         created_at,
         created_by,
     };
@@ -229,6 +240,7 @@ async fn apply_health_record(
 
     let req: SyncHealthRecordPayload = serde_json::from_value(cmd.payload.clone())
         .map_err(|e| AppError::Validation(format!("invalid health_records payload: {e}")))?;
+    ensure_batch_writable_for_health(conn, auth.organization_id.0, req.batch_id).await?;
 
     let observed_at = req.observed_at.unwrap_or(cmd.device_occurred_at);
     let row: HealthRecordDto = sqlx::query_as(
@@ -291,6 +303,7 @@ async fn apply_vaccination_schedule(
                         "invalid vaccination_schedules create payload: {e}"
                     ))
                 })?;
+            ensure_batch_writable_for_health(conn, auth.organization_id.0, req.batch_id).await?;
 
             let row: VaccinationScheduleDto = sqlx::query_as(
                 r#"

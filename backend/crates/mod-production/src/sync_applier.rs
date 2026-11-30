@@ -1,6 +1,8 @@
 use crate::{
-    evaluate_biomass_transfer_capacity, evaluate_head_transfer_capacity,
-    resolve_transfer_timestamp, validate_individual_tag_sex, validate_individual_tag_status,
+    ensure_batch_writable, ensure_enclosure_biosecurity_ready, ensure_withdrawal_cleared,
+    evaluate_enclosure_capacity_for_batch, resolve_transfer_timestamp,
+    sync_tag_change_to_stock_movements, validate_batch_status_transition,
+    validate_individual_tag_sex, validate_individual_tag_status,
     validate_transferable_batch_status, BatchDto, BatchUnitAssignmentDto, CreateBatchRequest,
     GrowthSampleDto, IndividualTagDto, ProductionOutputDto, UpdateBatchRequest,
 };
@@ -10,7 +12,7 @@ use infra_auth::{
     SyncCommand, SyncOperationType,
 };
 use infra_db::{map_sqlx_err, AuditLogger};
-use mod_calculation::{compute_abw_g, CohortBiomassInput};
+use mod_calculation::compute_abw_g;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use shared_kernel::{AppError, MovementType, OutputType};
@@ -138,49 +140,22 @@ async fn apply_production_batch(
                 return Err(AppError::Validation("initial_count must be > 0".into()));
             }
 
-            let unit_cap: Option<(Option<Decimal>, Option<String>, String)> = sqlx::query_as(
-                "SELECT capacity_value, capacity_unit, status FROM production_units WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+            ensure_enclosure_biosecurity_ready(conn, auth.organization_id.0, req.enclosure_id)
+                .await?;
+            evaluate_enclosure_capacity_for_batch(
+                conn,
+                auth.organization_id.0,
+                req.enclosure_id,
+                i64::from(req.initial_count),
+                req.initial_avg_weight_g,
+                req.production_profile_id,
+                cmd.device_occurred_at,
+                "enclosure not found",
+                "only active enclosures can host new batches",
             )
-            .bind(auth.organization_id.0)
-            .bind(req.enclosure_id)
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(map_sqlx_err)?;
+            .await?;
 
-            let Some((cap_value, cap_unit, unit_status)) = unit_cap else {
-                return Err(AppError::NotFound("enclosure not found".into()));
-            };
-            if unit_status != "active" {
-                return Err(AppError::Validation(format!(
-                    "enclosure status is '{unit_status}'; only active enclosures can host new batches"
-                )));
-            }
-
-            if let (Some(max_cap), Some(unit)) = (cap_value, cap_unit.as_deref()) {
-                if unit == "head" {
-                    let current_heads: i64 = sqlx::query_scalar(
-                        r#"
-                        SELECT COALESCE(SUM(pb.quantity), 0)::bigint
-                        FROM batch_unit_assignments bua
-                        JOIN population_balances pb
-                          ON pb.organization_id = bua.organization_id AND pb.batch_id = bua.batch_id
-                        WHERE bua.organization_id = $1 AND bua.unit_id = $2 AND bua.released_at IS NULL
-                        "#,
-                    )
-                    .bind(auth.organization_id.0)
-                    .bind(req.enclosure_id)
-                    .fetch_one(&mut *conn)
-                    .await
-                    .map_err(map_sqlx_err)?;
-
-                    evaluate_head_transfer_capacity(
-                        max_cap,
-                        current_heads,
-                        req.initial_count as i64,
-                        cmd.device_occurred_at,
-                    )?;
-                }
-            }
+            let idem_key = req.idempotency_key.unwrap_or(cmd.client_operation_id);
 
             let batch: BatchDto = sqlx::query_as(
                 r#"
@@ -237,7 +212,7 @@ async fn apply_production_batch(
             .bind(batch.id)
             .bind(req.initial_count)
             .bind(cmd.device_occurred_at)
-            .bind(req.idempotency_key)
+            .bind(idem_key)
             .bind(auth.user_id.0)
             .execute(&mut *conn)
             .await
@@ -310,6 +285,11 @@ async fn apply_production_batch(
                 return Ok(conflict_or_reject);
             }
 
+            let clean_status = req.status.as_deref().map(str::trim);
+            if let Some(next_status) = clean_status {
+                validate_batch_status_transition(&before.status, next_status)?;
+            }
+
             let after: BatchDto = sqlx::query_as(
                 r#"
                 UPDATE production_batches
@@ -327,12 +307,25 @@ async fn apply_production_batch(
             .bind(auth.organization_id.0)
             .bind(cmd.entity_id)
             .bind(req.target_end_date)
-            .bind(&req.status)
+            .bind(clean_status)
             .bind(&req.notes)
             .bind(auth.user_id.0)
             .fetch_one(&mut *conn)
             .await
             .map_err(map_sqlx_err)?;
+
+            if matches!(after.status.as_str(), "completed" | "cancelled") {
+                sqlx::query(
+                    "UPDATE batch_unit_assignments SET released_at = $3, updated_by = $4 WHERE organization_id = $1 AND batch_id = $2 AND released_at IS NULL",
+                )
+                .bind(auth.organization_id.0)
+                .bind(after.id)
+                .bind(cmd.device_occurred_at)
+                .bind(auth.user_id.0)
+                .execute(&mut *conn)
+                .await
+                .map_err(map_sqlx_err)?;
+            }
 
             let after_val = serde_json::to_value(&after).unwrap_or_default();
             AuditLogger::record(
@@ -440,129 +433,36 @@ async fn apply_batch_transfer(
         current_assignment.map(|a| a.2),
     )?;
 
-    let target_unit: Option<(Option<Decimal>, Option<String>, String)> = sqlx::query_as(
-        "SELECT capacity_value, capacity_unit, status FROM production_units WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+    let latest_batch_abw_g: Option<Decimal> = sqlx::query_scalar(
+        r#"
+        SELECT average_weight_g
+        FROM growth_samples
+        WHERE organization_id = $1 AND batch_id = $2
+        ORDER BY sampled_at DESC, created_at DESC
+        LIMIT 1
+        "#,
     )
     .bind(auth.organization_id.0)
-    .bind(req.to_enclosure_id)
+    .bind(req.batch_id)
     .fetch_optional(&mut *conn)
     .await
-    .map_err(map_sqlx_err)?;
+    .map_err(map_sqlx_err)?
+    .flatten()
+    .or(batch.initial_avg_weight_g);
 
-    let Some((cap_value, cap_unit, unit_status)) = target_unit else {
-        return Err(AppError::NotFound("target enclosure not found".into()));
-    };
-    if unit_status != "active" {
-        return Err(AppError::Validation(format!(
-            "target enclosure status is '{unit_status}'; only active enclosures can receive transfers"
-        )));
-    }
-
-    match (cap_value, cap_unit.as_deref()) {
-        (Some(max_cap), Some("head")) => {
-            let current_heads: i64 = sqlx::query_scalar(
-                r#"
-                SELECT COALESCE(SUM(pb.quantity), 0)::bigint
-                FROM batch_unit_assignments bua
-                JOIN population_balances pb
-                  ON pb.organization_id = bua.organization_id AND pb.batch_id = bua.batch_id
-                WHERE bua.organization_id = $1 AND bua.unit_id = $2 AND bua.released_at IS NULL
-                "#,
-            )
-            .bind(auth.organization_id.0)
-            .bind(req.to_enclosure_id)
-            .fetch_one(&mut *conn)
-            .await
-            .map_err(map_sqlx_err)?;
-
-            evaluate_head_transfer_capacity(
-                max_cap,
-                current_heads,
-                batch_population as i64,
-                effective_at,
-            )?;
-        }
-        (Some(max_cap_kg), Some("kg")) => {
-            let latest_sample: Option<(Option<Decimal>, DateTime<Utc>)> = sqlx::query_as(
-                r#"
-                SELECT average_weight_g, sampled_at
-                FROM growth_samples
-                WHERE organization_id = $1 AND batch_id = $2
-                ORDER BY sampled_at DESC, created_at DESC
-                LIMIT 1
-                "#,
-            )
-            .bind(auth.organization_id.0)
-            .bind(req.batch_id)
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(map_sqlx_err)?;
-
-            let incoming_abw_g = latest_sample
-                .and_then(|(w, _)| w)
-                .or(batch.initial_avg_weight_g)
-                .ok_or_else(|| {
-                    AppError::Validation(
-                        "batch average weight is required to evaluate kg-based enclosure capacity"
-                            .into(),
-                    )
-                })?;
-
-            let active_cohort_rows: Vec<(i64, Option<Decimal>, Option<DateTime<Utc>>)> =
-                sqlx::query_as(
-                    r#"
-                    SELECT COALESCE(pb.quantity, b.initial_count)::bigint,
-                           COALESCE(
-                               (SELECT gs.average_weight_g
-                                FROM growth_samples gs
-                                WHERE gs.organization_id = b.organization_id AND gs.batch_id = b.id
-                                ORDER BY gs.sampled_at DESC, gs.created_at DESC
-                                LIMIT 1),
-                               b.initial_avg_weight_g
-                           ),
-                           (SELECT gs.sampled_at
-                            FROM growth_samples gs
-                            WHERE gs.organization_id = b.organization_id AND gs.batch_id = b.id
-                            ORDER BY gs.sampled_at DESC, gs.created_at DESC
-                            LIMIT 1)
-                    FROM batch_unit_assignments bua
-                    JOIN production_batches b
-                      ON b.organization_id = bua.organization_id AND b.id = bua.batch_id
-                    LEFT JOIN population_balances pb
-                      ON pb.organization_id = bua.organization_id AND pb.batch_id = bua.batch_id
-                    WHERE bua.organization_id = $1 AND bua.unit_id = $2 AND bua.released_at IS NULL
-                    "#,
-                )
-                .bind(auth.organization_id.0)
-                .bind(req.to_enclosure_id)
-                .fetch_all(&mut *conn)
-                .await
-                .map_err(map_sqlx_err)?;
-
-            let existing_cohorts: Vec<CohortBiomassInput> = active_cohort_rows
-                .into_iter()
-                .map(|(pop, abw, sampled_at)| CohortBiomassInput {
-                    estimated_population: pop,
-                    average_body_weight_g: abw.unwrap_or(Decimal::ZERO),
-                    sampled_at,
-                })
-                .collect();
-
-            let incoming_cohort = CohortBiomassInput {
-                estimated_population: batch_population as i64,
-                average_body_weight_g: incoming_abw_g,
-                sampled_at: latest_sample.map(|(_, at)| at),
-            };
-
-            evaluate_biomass_transfer_capacity(
-                max_cap_kg,
-                &existing_cohorts,
-                &incoming_cohort,
-                effective_at,
-            )?;
-        }
-        _ => {}
-    }
+    ensure_enclosure_biosecurity_ready(conn, auth.organization_id.0, req.to_enclosure_id).await?;
+    evaluate_enclosure_capacity_for_batch(
+        conn,
+        auth.organization_id.0,
+        req.to_enclosure_id,
+        i64::from(batch_population),
+        latest_batch_abw_g,
+        batch.production_profile_id,
+        effective_at,
+        "target enclosure not found",
+        "only active enclosures can receive transfers",
+    )
+    .await?;
 
     let prev_assignment_id = current_assignment.map(|a| a.0);
     let previous_enclosure_id = current_assignment.map(|a| a.1);
@@ -871,6 +771,15 @@ async fn apply_production_output(
     let occurred_at = req.occurred_at.unwrap_or(cmd.device_occurred_at);
     let idem_key = req.idempotency_key.unwrap_or(cmd.client_operation_id);
 
+    ensure_withdrawal_cleared(
+        conn,
+        auth.organization_id.0,
+        req.batch_id,
+        occurred_at,
+        req.output_type,
+    )
+    .await?;
+
     let mut movement_id: Option<Uuid> = None;
     if req.output_type.reduces_population_when_harvested() {
         let removed = req.headcount_removed.unwrap_or(0);
@@ -945,9 +854,9 @@ async fn apply_production_output(
         r#"
         INSERT INTO production_outputs (
             id, organization_id, batch_id, stock_movement_id, occurred_at, output_type,
-            quantity, unit, average_weight_g, grade, notes, created_by
+            quantity, unit, average_weight_g, grade, notes, idempotency_key, created_by
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         RETURNING id, batch_id, stock_movement_id, occurred_at, output_type,
                   quantity, unit, average_weight_g, grade, notes, version,
                   created_at, created_by, updated_at, updated_by
@@ -964,6 +873,7 @@ async fn apply_production_output(
     .bind(req.average_weight_g)
     .bind(&req.grade)
     .bind(&req.notes)
+    .bind(idem_key)
     .bind(auth.user_id.0)
     .fetch_one(&mut *conn)
     .await
@@ -1080,6 +990,7 @@ async fn apply_individual_tag(
             let Some(before) = before_opt else {
                 return Err(AppError::NotFound("individual tag not found".into()));
             };
+            ensure_batch_writable(conn, auth.organization_id.0, before.batch_id, false).await?;
 
             let before_val = serde_json::to_value(&before).unwrap_or_default();
             if let Some(conflict_or_reject) = check_base_version(
@@ -1111,6 +1022,18 @@ async fn apply_individual_tag(
             .fetch_one(&mut *conn)
             .await
             .map_err(map_sqlx_err)?;
+
+            sync_tag_change_to_stock_movements(
+                conn,
+                auth.organization_id.0,
+                auth.user_id.0,
+                before.batch_id,
+                &before.status,
+                &after,
+                cmd.device_occurred_at,
+                cmd.client_operation_id,
+            )
+            .await?;
 
             let after_val = serde_json::to_value(&after).unwrap_or_default();
             AuditLogger::record(

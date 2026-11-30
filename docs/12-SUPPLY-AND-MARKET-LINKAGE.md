@@ -35,10 +35,10 @@ Sebelum membangun fitur *marketplace* penuh, sistem inti TernakMatric yang ada s
 
 ---
 
-## 3. Rancangan Ekspansi Modul: Supply & Market Linkage (Roadmap V1 → V2)
+## 3. Implementasi Modul Ekosistem: Supply & Market Linkage
 
 > [!NOTE]
-> Bagian berikut adalah rancangan pengembangan modul ekosistem lanjutan di atas schema inti TernakMatric saat ini (belum diimplementasikan di crate backend V0/MVP).
+> Bagian berikut telah diimplementasikan pada migrasi `2026112413_calculation_expansion_ecosystem.sql`, crate `mod-linkage` (`POST`/`GET` suppliers, catalog, group buying pools, purchase orders + receive ke gudang & keuangan, buyers, harvest listings, traceability card, serta offtake offers + fulfill ke output & penjualan), serta UI web di `/supply-market`.
 
 ```mermaid
 flowchart LR

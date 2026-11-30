@@ -35,14 +35,20 @@ dependencies = [
  "futures-core",
  "infra-auth",
  "infra-db",
+ "infra-outbox",
+ "mod-analytics",
+ "mod-attachments",
  "mod-calculation",
  "mod-enclosure",
  "mod-environment",
  "mod-feeding",
  "mod-finance",
  "mod-health",
+ "mod-linkage",
+ "mod-notifications",
  "mod-production",
  "mod-species",
+ "mod-sync",
  "mod-tenant",
  "serde",
  "serde_json",
@@ -872,6 +878,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "dotenvy",
+ "infra-outbox",
  "serde",
  "serde_json",
  "shared-kernel",
@@ -879,6 +886,18 @@ dependencies = [
  "tokio",
  "tracing",
  "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "infra-outbox"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "shared-kernel",
+ "sqlx",
  "uuid",
 ]
 
@@ -1027,6 +1046,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "mod-analytics"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "infra-auth",
+ "infra-db",
+ "mod-calculation",
+ "rust_decimal",
+ "rust_decimal_macros",
+ "serde",
+ "serde_json",
+ "shared-kernel",
+ "sqlx",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "mod-attachments"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64",
+ "bytes",
+ "chrono",
+ "hex",
+ "infra-auth",
+ "infra-db",
+ "serde",
+ "serde_json",
+ "sha2",
+ "shared-kernel",
+ "sqlx",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
 name = "mod-calculation"
 version = "0.1.0"
 dependencies = [
@@ -1034,6 +1093,7 @@ dependencies = [
  "rust_decimal",
  "rust_decimal_macros",
  "serde",
+ "serde_json",
  "shared-kernel",
  "thiserror",
  "utoipa",
@@ -1063,11 +1123,14 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "hex",
  "infra-auth",
  "infra-db",
+ "mod-calculation",
  "rust_decimal",
  "serde",
  "serde_json",
+ "sha2",
  "shared-kernel",
  "sqlx",
  "utoipa",
@@ -1104,6 +1167,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
+ "sha2",
  "shared-kernel",
  "sqlx",
  "utoipa",
@@ -1112,6 +1176,42 @@ dependencies = [
 
 [[package]]
 name = "mod-health"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "infra-auth",
+ "infra-db",
+ "mod-calculation",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "shared-kernel",
+ "sqlx",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "mod-linkage"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "infra-auth",
+ "infra-db",
+ "mod-calculation",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "shared-kernel",
+ "sqlx",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "mod-notifications"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -1155,6 +1255,25 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
+ "shared-kernel",
+ "sqlx",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "mod-sync"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "hex",
+ "infra-auth",
+ "infra-db",
+ "infra-outbox",
+ "serde",
+ "serde_json",
+ "sha2",
  "shared-kernel",
  "sqlx",
  "utoipa",
@@ -2789,9 +2908,22 @@ name = "worker"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "infra-auth",
  "infra-db",
+ "infra-outbox",
  "mod-calculation",
+ "mod-enclosure",
+ "mod-environment",
+ "mod-feeding",
+ "mod-finance",
+ "mod-health",
+ "mod-production",
+ "mod-species",
+ "mod-sync",
+ "mod-tenant",
  "rust_decimal",
+ "rust_decimal_macros",
+ "serde",
  "serde_json",
  "shared-kernel",
  "sqlx",

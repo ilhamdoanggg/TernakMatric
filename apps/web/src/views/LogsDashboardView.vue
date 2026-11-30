@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onMounted, onServerPrefetch, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
+import AuthRequiredBanner from "@/components/AuthRequiredBanner.vue";
 import { useAuthStore, useLogStore } from "@/stores";
 import type { SystemLogArchiveDto } from "@/types/logs";
 import LiveLogTerminal from "@/features/logs/LiveLogTerminal.vue";
@@ -19,7 +20,7 @@ function handleView(archive: SystemLogArchiveDto) {
 
 function handleChangeLimit(limit: number, tail: boolean) {
   if (logStore.selectedArchive.value) {
-    logStore.fetchContent(logStore.selectedArchive.value.file_name, limit, tail);
+    void logStore.fetchContent(logStore.selectedArchive.value.file_name, limit, tail);
   }
 }
 
@@ -28,21 +29,38 @@ function closeModal() {
   logStore.clearSelectedArchive();
 }
 
+async function loadLogsData() {
+  await logStore.checkHealth();
+  if (authStore.hasOrganization.value && authStore.canManageOrg.value) {
+    await logStore.fetchArchives();
+  }
+}
+
+onServerPrefetch(loadLogsData);
+
 onMounted(() => {
-  logStore.fetchArchives();
+  void loadLogsData();
 });
+
+watch(
+  () => [authStore.token.value, authStore.organizationId.value, authStore.canManageOrg.value],
+  ([tok, org, canManage]) => {
+    if (tok && org && canManage) {
+      void logStore.fetchArchives();
+    }
+  },
+);
 </script>
 
 <template>
-  <main class="mx-auto max-w-7xl px-6 py-10">
-    <!-- Breadcrumb & Top Bar -->
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <nav class="flex items-center gap-2 text-xs text-slate-400">
+  <main class="space-y-8">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs text-slate-400">
         <RouterLink to="/" class="hover:text-emerald-400 transition-colors">
           Dashboard
         </RouterLink>
         <span>/</span>
-        <span class="text-slate-200 font-semibold">System Logs</span>
+        <span class="font-semibold text-slate-200">System Logs</span>
       </nav>
 
       <RouterLink
@@ -53,79 +71,98 @@ onMounted(() => {
       </RouterLink>
     </div>
 
-    <!-- Page Header -->
-    <header class="mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+    <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <p class="text-xs font-semibold uppercase tracking-widest text-emerald-400">
           Operasional Sistem &amp; Audit Log
         </p>
-        <h1 class="text-3xl font-bold tracking-tight text-white mt-1">
+        <h1 class="mt-1 text-3xl font-bold tracking-tight text-white">
           Pusat Log Sistem
         </h1>
-        <p class="mt-2 text-sm text-slate-400 max-w-3xl">
+        <p class="mt-2 max-w-3xl text-sm text-slate-400">
           Pemantauan real-time stream log server dan arsip database rolling harian berformat
-          <code class="text-emerald-400 font-mono">tanggal-bulan-tahun.log</code> dengan lokasi berkas kustom.
+          <code class="font-mono text-emerald-400">tanggal-bulan-tahun.log</code>.
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full border border-slate-800 bg-slate-900 px-3.5 py-1.5 text-xs text-slate-300">
+          API /health:
+          <strong :class="logStore.apiHealth.value?.status === 'ok' ? 'text-emerald-400' : 'text-slate-400'">
+            {{ logStore.apiHealth.value?.status ?? "belum dicek" }}
+          </strong>
+        </span>
         <span class="rounded-full border border-slate-800 bg-slate-900 px-3.5 py-1.5 text-xs text-slate-300">
           Akses:
           <strong
             class="font-medium"
-            :class="authStore.canManageOrg.value ? 'text-emerald-400' : 'text-slate-400'"
+            :class="authStore.canManageOrg.value ? 'text-emerald-400' : 'text-amber-300'"
           >
-            {{ authStore.canManageOrg.value ? "ORG_OWNER / ORG_ADMIN" : "Viewer" }}
+            {{
+              !authStore.isAuthenticated.value
+                ? "Belum Masuk"
+                : authStore.roles.value.length > 0
+                  ? authStore.roles.value.join(", ")
+                  : "Tanpa Role Admin"
+            }}
           </strong>
         </span>
       </div>
     </header>
 
-    <!-- Notification Toast -->
+    <AuthRequiredBanner title="Masuk untuk Mengakses Pusat Log Sistem" />
+
+    <div
+      v-if="authStore.hasOrganization.value && !authStore.canManageOrg.value"
+      class="rounded-xl border border-amber-800/60 bg-amber-950/30 p-5 text-xs text-amber-200"
+    >
+      Endpoint <code>/api/v1/system/logs*</code> membutuhkan izin <code>org.manage</code> (<code>ORG_OWNER</code> atau <code>ORG_ADMIN</code>).
+    </div>
+
     <div
       v-if="logStore.notification.value"
-      class="mb-6 rounded-lg px-4 py-3 text-xs font-medium transition-all"
-      :class="logStore.notification.value.type === 'success' ? 'bg-emerald-950/80 border border-emerald-800 text-emerald-300' : 'bg-red-950/80 border border-red-800 text-red-300'"
+      role="status"
+      class="rounded-lg border px-4 py-3 text-xs font-medium"
+      :class="logStore.notification.value.type === 'success' ? 'border-emerald-800 bg-emerald-950/80 text-emerald-300' : 'border-red-800 bg-red-950/80 text-red-300'"
     >
       {{ logStore.notification.value.message }}
     </div>
 
-    <!-- Section 1: Realtime Log Terminal -->
-    <section class="mb-10">
-      <div class="mb-3 flex items-center justify-between">
-        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">
-          1. Aliran Log Realtime (Live Stream)
-        </h2>
-        <span class="text-xs text-slate-500">
-          Server-Sent Events (SSE) via /api/v1/system/logs/stream
-        </span>
-      </div>
+    <template v-if="authStore.hasOrganization.value && authStore.canManageOrg.value">
+      <section>
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">
+            1. Aliran Log Realtime (Live Stream)
+          </h2>
+          <span class="text-xs text-slate-500">
+            Server-Sent Events (SSE) via /api/v1/system/logs/stream
+          </span>
+        </div>
 
-      <LiveLogTerminal />
-    </section>
+        <LiveLogTerminal />
+      </section>
 
-    <!-- Section 2: Daily Log Archives (Database + File System) -->
-    <section>
-      <div class="mb-3 flex items-center justify-between">
-        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">
-          2. Daftar Arsip Berkas Log Harian
-        </h2>
-        <span class="text-xs text-slate-500">
-          Tersimpan lokal &amp; tercatat otomatis di PostgreSQL
-        </span>
-      </div>
+      <section>
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">
+            2. Daftar Arsip Berkas Log Harian
+          </h2>
+          <span class="text-xs text-slate-500">
+            Tersimpan lokal &amp; tercatat otomatis di PostgreSQL
+          </span>
+        </div>
 
-      <LogArchiveList
-        :archives="logStore.archives.value"
-        :loading="logStore.loadingArchives.value"
-        :syncing="logStore.syncing.value"
-        @view="handleView"
-        @sync="logStore.syncLogs"
-        @refresh="logStore.fetchArchives"
-      />
-    </section>
+        <LogArchiveList
+          :archives="logStore.archives.value"
+          :loading="logStore.loadingArchives.value"
+          :syncing="logStore.syncing.value"
+          @view="handleView"
+          @sync="logStore.syncLogs"
+          @refresh="logStore.fetchArchives"
+        />
+      </section>
+    </template>
 
-    <!-- Modal Log Content Viewer -->
     <LogContentModal
       :is-open="isModalOpen"
       :content="logStore.logContent.value"

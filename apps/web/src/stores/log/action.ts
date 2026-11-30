@@ -1,16 +1,20 @@
-import { logService } from "@/services/logService";
+import type { LogService } from "@/services/logService";
 import { logMutations } from "./mutation";
 import type { LogState } from "./state";
 import type { SystemLogArchiveDto } from "@/types/logs";
 
-let streamAbortController: AbortController | null = null;
-let notificationTimeout: ReturnType<typeof setTimeout> | null = null;
+export function createLogActions(state: LogState, logService: LogService) {
+  let streamAbortController: AbortController | null = null;
+  let notificationTimeout: ReturnType<typeof setTimeout> | null = null;
 
-export function createLogActions(state: LogState) {
   function showNotification(
     message: string,
     type: "success" | "error" = "success",
   ) {
+    if (import.meta.env.SSR) {
+      logMutations.setNotification(state, { message, type });
+      return;
+    }
     if (notificationTimeout) {
       clearTimeout(notificationTimeout);
     }
@@ -18,6 +22,14 @@ export function createLogActions(state: LogState) {
     notificationTimeout = setTimeout(() => {
       logMutations.setNotification(state, null);
     }, 4000);
+  }
+
+  async function checkHealth() {
+    try {
+      state.apiHealth = await logService.health();
+    } catch {
+      state.apiHealth = null;
+    }
   }
 
   async function fetchArchives() {
@@ -75,7 +87,7 @@ export function createLogActions(state: LogState) {
 
   function selectArchive(archive: SystemLogArchiveDto) {
     logMutations.setSelectedArchive(state, archive);
-    fetchContent(archive.file_name, 500, true);
+    void fetchContent(archive.file_name, 500, true);
   }
 
   function clearSelectedArchive() {
@@ -88,7 +100,7 @@ export function createLogActions(state: LogState) {
     stopRealtimeStream();
 
     streamAbortController = new AbortController();
-    logService.streamRealtimeLogs(
+    void logService.streamRealtimeLogs(
       (entry) => {
         if (state.connectionStatus === "live") {
           logMutations.appendRealtimeLine(state, entry);
@@ -136,6 +148,7 @@ export function createLogActions(state: LogState) {
   }
 
   return {
+    checkHealth,
     fetchArchives,
     syncLogs,
     fetchContent,

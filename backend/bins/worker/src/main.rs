@@ -1,136 +1,31 @@
-use chrono::Utc;
+mod alerts;
+mod outbox;
+mod reconciliation;
+mod snapshots;
+mod sync_worker;
+
 use infra_db::{
-    resolve_custom_log_dir, sync_daily_logs_to_db, with_organization, DailyLogAppender,
-    RealtimeLogBroadcaster,
+    resolve_custom_log_dir, sync_daily_logs_to_db, DailyLogAppender, RealtimeLogBroadcaster,
 };
-use mod_calculation::{compute_biomass_kg, CohortBiomassInput};
-use rust_decimal::Decimal;
-use shared_kernel::{AppError, OrganizationId};
+use shared_kernel::AppError;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::path::Path;
 use std::time::Duration;
-use uuid::Uuid;
-
-async fn run_daily_snapshots(pool: &PgPool) -> Result<usize, sqlx::Error> {
-    let org_ids: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM organizations WHERE status = 'active'")
-            .fetch_all(pool)
-            .await?;
-
-    let mut snapshots_written = 0usize;
-    let calc_version_id: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM calculation_versions WHERE code = 'BIOMASS_ESTIMATE' AND version = 1",
-    )
-    .fetch_optional(pool)
-    .await?;
-
-    let Some(version_id) = calc_version_id else {
-        return Ok(0);
-    };
-
-    for org_id in org_ids {
-        let mut tx = pool.begin().await?;
-        with_organization(&mut *tx, OrganizationId(org_id)).await?;
-
-        let batches: Vec<(Uuid, i32, Option<Decimal>)> = sqlx::query_as(
-            r#"
-            SELECT b.id, COALESCE(pb.quantity, b.initial_count),
-                   (SELECT gs.average_weight_g FROM growth_samples gs
-                    WHERE gs.organization_id = b.organization_id AND gs.batch_id = b.id
-                    ORDER BY gs.sampled_at DESC LIMIT 1)
-            FROM production_batches b
-            LEFT JOIN population_balances pb
-              ON pb.organization_id = b.organization_id AND pb.batch_id = b.id
-            WHERE b.organization_id = $1 AND b.status = 'active'
-            "#,
-        )
-        .bind(org_id)
-        .fetch_all(&mut *tx)
-        .await?;
-
-        for (batch_id, pop, abw_opt) in batches {
-            let Some(abw_g) = abw_opt else { continue };
-            if let Ok(res) = compute_biomass_kg(
-                &CohortBiomassInput {
-                    estimated_population: pop as i64,
-                    average_body_weight_g: abw_g,
-                    sampled_at: None,
-                },
-                None,
-                Utc::now(),
-            ) {
-                sqlx::query(
-                    r#"
-                    INSERT INTO calculation_runs (
-                        organization_id, batch_id, calculation_version_id, calculation_type,
-                        formula_version, input_snapshot, result_snapshot, assumptions
-                    )
-                    VALUES ($1, $2, $3, 'biomass', $4, $5, $6, $7)
-                    "#,
-                )
-                .bind(org_id)
-                .bind(batch_id)
-                .bind(version_id)
-                .bind(res.formula_version)
-                .bind(serde_json::json!({ "population": pop, "abw_g": abw_g }))
-                .bind(serde_json::json!({ "biomass_kg": res.value, "unit": res.unit }))
-                .bind(serde_json::to_value(&res.assumptions).unwrap_or_default())
-                .execute(&mut *tx)
-                .await?;
-                snapshots_written += 1;
-            }
-        }
-        tx.commit().await?;
-    }
-    Ok(snapshots_written)
-}
-
-async fn run_vaccination_reminders_and_alerts(pool: &PgPool) -> Result<(), sqlx::Error> {
-    let org_ids: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM organizations WHERE status = 'active'")
-            .fetch_all(pool)
-            .await?;
-
-    for org_id in org_ids {
-        let mut tx = pool.begin().await?;
-        with_organization(&mut *tx, OrganizationId(org_id)).await?;
-
-        // Mark overdue vaccination schedules
-        let overdue: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
-            r#"
-            UPDATE vaccination_schedules
-            SET status = 'overdue'
-            WHERE organization_id = $1 AND status = 'scheduled' AND scheduled_date < CURRENT_DATE
-            RETURNING id, batch_id, vaccine_name
-            "#,
-        )
-        .bind(org_id)
-        .fetch_all(&mut *tx)
-        .await?;
-
-        for (sched_id, batch_id, vaccine_name) in overdue {
-            sqlx::query(
-                r#"
-                INSERT INTO outbox_events (organization_id, aggregate_type, aggregate_id, event_type, payload)
-                VALUES ($1, 'vaccination_schedules', $2, 'alert.vaccination_overdue', $3)
-                "#,
-            )
-            .bind(org_id)
-            .bind(sched_id)
-            .bind(serde_json::json!({ "batch_id": batch_id, "vaccine_name": vaccine_name }))
-            .execute(&mut *tx)
-            .await?;
-        }
-
-        tx.commit().await?;
-    }
-    Ok(())
-}
+use tokio::time::{interval, MissedTickBehavior};
 
 async fn run_daily_log_archive(pool: &PgPool, log_dir: &Path) -> Result<usize, AppError> {
     let synced = sync_daily_logs_to_db(pool, log_dir, "worker", None).await?;
     Ok(synced.len())
+}
+
+fn read_interval_secs(env_key: &str, default_secs: u64) -> Duration {
+    let secs = std::env::var(env_key)
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|v| *v >= 5)
+        .unwrap_or(default_secs);
+    Duration::from_secs(secs)
 }
 
 #[tokio::main]
@@ -153,21 +48,101 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .max_connections(8)
         .connect_lazy(&db_url)?;
 
+    let read_opt_env = |key: &str| {
+        std::env::var(key)
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    let alert_cfg = alerts::AlertConfig::from_env();
+    let outbox_cfg = outbox::OutboxChannelsConfig {
+        webhook_url: read_opt_env("NOTIFICATION_WEBHOOK_URL"),
+        email_webhook_url: read_opt_env("WORKER_EMAIL_WEBHOOK_URL"),
+        push_webhook_url: read_opt_env("WORKER_PUSH_WEBHOOK_URL"),
+        whatsapp_webhook_url: read_opt_env("WORKER_WHATSAPP_WEBHOOK_URL"),
+    };
+
+    let alert_period = read_interval_secs("WORKER_ALERT_INTERVAL_SECS", 300);
+    let sync_period = read_interval_secs("WORKER_SYNC_INTERVAL_SECS", 60);
+    let outbox_period = read_interval_secs("WORKER_OUTBOX_INTERVAL_SECS", 30);
+    let reconcile_period = read_interval_secs("WORKER_RECONCILE_INTERVAL_SECS", 900);
+    let snapshot_period = read_interval_secs("WORKER_SNAPSHOT_INTERVAL_SECS", 3600);
+
+    let mut alert_tick = interval(alert_period);
+    alert_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
+    let mut sync_tick = interval(sync_period);
+    sync_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
+    let mut outbox_tick = interval(outbox_period);
+    outbox_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
+    let mut reconcile_tick = interval(reconcile_period);
+    reconcile_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
+    let mut snapshot_tick = interval(snapshot_period);
+    snapshot_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
     tracing::info!(
-        "TernakMatric background worker started (daily snapshot, vaccine reminder, alert engine)"
+        alert_secs = alert_period.as_secs(),
+        sync_secs = sync_period.as_secs(),
+        outbox_secs = outbox_period.as_secs(),
+        reconcile_secs = reconcile_period.as_secs(),
+        snapshot_secs = snapshot_period.as_secs(),
+        webhook_configured = outbox_cfg.webhook_url.is_some(),
+        email_gateway_configured = outbox_cfg.email_webhook_url.is_some(),
+        push_gateway_configured = outbox_cfg.push_webhook_url.is_some(),
+        whatsapp_gateway_configured = outbox_cfg.whatsapp_webhook_url.is_some(),
+        "TernakMatric background worker started"
     );
 
-    let mut tick = tokio::time::interval(Duration::from_secs(300));
     loop {
-        tick.tick().await;
-        if let Err(err) = run_daily_snapshots(&pool).await {
-            tracing::warn!(error = %err, "daily snapshot cycle skipped/failed");
-        }
-        if let Err(err) = run_vaccination_reminders_and_alerts(&pool).await {
-            tracing::warn!(error = %err, "vaccine reminder & alert cycle skipped/failed");
-        }
-        if let Err(err) = run_daily_log_archive(&pool, &log_dir).await {
-            tracing::warn!(error = %err, "daily log archive sync cycle skipped/failed");
+        tokio::select! {
+            _ = alert_tick.tick() => {
+                match alerts::run_vaccination_reminders_and_alerts(&pool, &alert_cfg).await {
+                    Ok(rep) => tracing::info!(?rep, "alert & vaccination reminder cycle finished"),
+                    Err(err) => tracing::warn!(error = %err, "alert & vaccination reminder cycle failed"),
+                }
+            }
+            _ = sync_tick.tick() => {
+                match sync_worker::run_sync_queue(&pool).await {
+                    Ok(rep) => {
+                        if rep.applied + rep.conflicts + rep.rejected > 0 {
+                            tracing::info!(?rep, "pending sync queue cycle finished");
+                        }
+                    }
+                    Err(err) => tracing::warn!(error = %err, "pending sync queue cycle failed"),
+                }
+            }
+            _ = outbox_tick.tick() => {
+                match outbox::run_outbox_dispatcher(&pool, &outbox_cfg).await {
+                    Ok(rep) => {
+                        if rep.published + rep.failed + rep.notifications_created > 0 {
+                            tracing::info!(?rep, "outbox dispatcher cycle finished");
+                        }
+                    }
+                    Err(err) => tracing::warn!(error = %err, "outbox dispatcher cycle failed"),
+                }
+            }
+            _ = reconcile_tick.tick() => {
+                match reconciliation::run_ledger_reconciliation(&pool).await {
+                    Ok(rep) => {
+                        if rep.population_repaired + rep.inventory_repaired + rep.population_negative_anomalies + rep.inventory_negative_anomalies > 0 {
+                            tracing::warn!(?rep, "ledger reconciliation repaired or flagged drift");
+                        }
+                    }
+                    Err(err) => tracing::warn!(error = %err, "ledger reconciliation cycle failed"),
+                }
+            }
+            _ = snapshot_tick.tick() => {
+                match snapshots::run_daily_snapshots(&pool).await {
+                    Ok(written) => tracing::info!(snapshots_written = written, "daily snapshot cycle finished"),
+                    Err(err) => tracing::warn!(error = %err, "daily snapshot cycle failed"),
+                }
+                if let Err(err) = run_daily_log_archive(&pool, &log_dir).await {
+                    tracing::warn!(error = %err, "daily log archive sync cycle failed");
+                }
+            }
         }
     }
 }

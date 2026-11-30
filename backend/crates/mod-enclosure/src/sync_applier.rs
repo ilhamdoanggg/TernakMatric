@@ -4,7 +4,7 @@ use infra_auth::{
     check_base_version, AuthPrincipal, Permission, SyncAppliedEffect, SyncApplyOutcome,
     SyncCommand, SyncOperationType,
 };
-use infra_db::{map_sqlx_err, AuditLogger};
+use infra_db::{enforce_org_quota, map_sqlx_err, AuditLogger, QuotaResource};
 use mod_calculation::compute_enclosure_geometry;
 use shared_kernel::AppError;
 use sqlx::PgConnection;
@@ -38,6 +38,8 @@ pub async fn apply_sync(
                     "enclosure code and name must not be empty".into(),
                 ));
             }
+
+            enforce_org_quota(conn, auth.organization_id, QuotaResource::ProductionUnits).await?;
 
             let (derived_area, derived_volume, dims_json) = if let Some(geom) = &req.geometry {
                 let calc = compute_enclosure_geometry(geom, Utc::now())

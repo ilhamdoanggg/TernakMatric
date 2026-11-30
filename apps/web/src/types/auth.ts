@@ -1,5 +1,7 @@
 import type {
   AuthTokenResponse,
+  CreateOrganizationRequest,
+  InviteMemberRequest,
   LoginRequest,
   MemberDto,
   OrganizationDto,
@@ -9,6 +11,8 @@ import type {
 
 export type {
   AuthTokenResponse,
+  CreateOrganizationRequest,
+  InviteMemberRequest,
   LoginRequest,
   MemberDto,
   OrganizationDto,
@@ -20,6 +24,7 @@ export interface UserSession {
   token: string | null;
   refreshToken: string | null;
   organizationId: string | null;
+  userId: string | null;
   userEmail: string | null;
   roles: string[];
   permissions: string[];

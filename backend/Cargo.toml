@@ -4,9 +4,15 @@ members = [
     "bins/api-server",
     "bins/worker",
     "crates/shared-kernel",
+    "crates/infra-outbox",
     "crates/infra-db",
     "crates/infra-auth",
     "crates/mod-calculation",
+    "crates/mod-sync",
+    "crates/mod-analytics",
+    "crates/mod-notifications",
+    "crates/mod-attachments",
+    "crates/mod-linkage",
     "crates/mod-tenant",
     "crates/mod-enclosure",
     "crates/mod-species",
@@ -24,14 +30,18 @@ edition = "2021"
 [workspace.dependencies]
 argon2 = "0.5"
 axum = "0.8"
+base64 = "0.22"
+bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 dotenvy = "0.15"
 futures-core = "0.3"
+hex = "0.4"
 jsonwebtoken = "9"
 rust_decimal = { version = "1", features = ["serde", "serde-with-str", "maths"] }
 rust_decimal_macros = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "rust_decimal", "json", "migrate"] }
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
@@ -42,9 +52,15 @@ utoipa = { version = "5", features = ["axum_extras", "chrono", "uuid", "decimal"
 uuid = { version = "1", features = ["v4", "serde"] }
 
 shared-kernel = { path = "crates/shared-kernel" }
+infra-outbox = { path = "crates/infra-outbox" }
 infra-db = { path = "crates/infra-db" }
 infra-auth = { path = "crates/infra-auth" }
 mod-calculation = { path = "crates/mod-calculation" }
+mod-sync = { path = "crates/mod-sync" }
+mod-analytics = { path = "crates/mod-analytics" }
+mod-notifications = { path = "crates/mod-notifications" }
+mod-attachments = { path = "crates/mod-attachments" }
+mod-linkage = { path = "crates/mod-linkage" }
 mod-tenant = { path = "crates/mod-tenant" }
 mod-enclosure = { path = "crates/mod-enclosure" }
 mod-species = { path = "crates/mod-species" }

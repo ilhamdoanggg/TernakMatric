@@ -19,9 +19,9 @@ Dokumen ini mendeskripsikan struktur repository **sebagaimana adanya**, bukan ra
 | `organization_id` sebagai tenant boundary | `docs/notes/note-3.md`, [ADR 001](decisions/001-tenant-boundary.md) | `infra-db`, RLS, composite FK |
 | Multi-species & multi-unit | `docs/notes/note-2.md`, `docs/notes/note-3.md` | `mod-enclosure`, `mod-species`, `mod-production` generik |
 | Inventory dicatat dengan transaksi audit | `docs/notes/note-3.md`, [ADR 002](decisions/002-offline-sync.md) | `warehouses`, `inventory_transactions`, `inventory_balances` di migrasi; saat ini dilayani `mod-feeding` |
-| Offline synchronization penuh | `docs/notes/note-3.md`, [ADR 002](decisions/002-offline-sync.md) | Tabel sync di migrasi `2026112407`; handler di `infra-auth/src/sync.rs` dan `bins/api-server` |
-| Calculation engine murni, berversi, spesifik spesies/sistem | `docs/notes/note-1..3.md`, [ADR 003](decisions/003-calculation-engine.md) | `mod-calculation`; parameter dari `species_production_profiles` |
-| Manual logging dulu, IoT V2 | `docs/notes/note-2.md` | `mod-environment` tetap ada; gateway IoT bukan prioritas worker MVP |
+| Offline synchronization penuh | `docs/notes/note-3.md`, [ADR 002](decisions/002-offline-sync.md) | Tabel sync di migrasi `2026112407`; orkestrasi HTTP di `mod-sync`, kontrak trait sync di `infra-auth/src/sync.rs` |
+| Calculation engine murni, berversi, spesifik spesies/sistem | `docs/notes/note-1..3.md`, [ADR 003](decisions/003-calculation-engine.md) | `mod-calculation`; parameter dari `species_production_profiles`; analitik via `mod-analytics` |
+| Manual logging & IoT V2 sensor ingestion | `docs/notes/note-2.md` | `mod-environment` + otentikasi perangkat `X-Device-Key` via `mod-sync` (`/api/v1/iot/*`) |
 
 ---
 
@@ -76,23 +76,33 @@ TernakMatric/
 │   │   ├── 2026112406_init_finance_calculation.sql
 │   │   ├── 2026112407_init_offline_sync.sql
 │   │   ├── 2026112408_seed_catalogs.sql
-│   │   └── 2026112409_rls_triggers_hardening.sql
+│   │   ├── 2026112409_rls_triggers_hardening.sql
+│   │   ├── 2026112410_system_log_archives.sql
+│   │   ├── 2026112411_worker_snapshots_outbox.sql
+│   │   ├── 2026112412_api_gaps_hardening.sql
+│   │   └── 2026112413_calculation_expansion_ecosystem.sql
 │   ├── bins/
 │   │   ├── api-server/               # Router Axum, AppState, ApiDoc, export OpenAPI
-│   │   └── worker/                   # Snapshot harian, reminder vaksin, alert
+│   │   └── worker/                   # Snapshot harian, reminder vaksin, alert, outbox, sync queue
 │   └── crates/
 │       ├── shared-kernel/            # ID newtype, AppError, tipe domain murni
-│       ├── infra-db/                 # PgPool, OrganizationContext, AuditLogger, OutboxWriter
-│       ├── infra-auth/               # JWT, AuthPrincipal, RBAC, handler sync
+│       ├── infra-outbox/             # Trait & append event transactional outbox
+│       ├── infra-db/                 # PgPool, OrganizationContext, AuditLogger (+ re-export infra-outbox)
+│       ├── infra-auth/               # JWT, AuthPrincipal, RBAC, trait SyncDomainApplier
 │       ├── mod-calculation/          # Engine murni; tanpa DB/HTTP/clock/network
+│       ├── mod-sync/                 # Endpoint offline sync & manajemen perangkat IoT V2
+│       ├── mod-analytics/            # Overview, perbandingan farm/unit, BEP, ransum, calculation_runs
+│       ├── mod-notifications/        # Inbox notifikasi & preferensi kanal eksternal
+│       ├── mod-attachments/          # Lampiran biner lokal (SHA-256) & object storage eksternal
+│       ├── mod-linkage/              # Pemasok, katalog, PO, group buying, buyer, harvest listing, offtake
 │       ├── mod-tenant/               # Auth, organizations, farms, audit log
 │       ├── mod-enclosure/            # Production units & assignment
 │       ├── mod-species/              # Species & profil produksi berversi
 │       ├── mod-production/           # Batch, stock movement, output
-│       ├── mod-feeding/              # Feeding records & inventory transaction
-│       ├── mod-environment/          # Environment metrics & readings
+│       ├── mod-feeding/              # Feeding records, varians harian, inventory transaction
+│       ├── mod-environment/          # Environment metrics, readings, & /iot/ingest (X-Device-Key)
 │       ├── mod-health/               # Health, mortality, vaccination, biosecurity
-│       └── mod-finance/              # Expense, sale, sale item
+│       └── mod-finance/              # Expense, sale, financial_accounts & append-only ledger
 │
 ├── deploy/
 │   ├── README.md
@@ -114,15 +124,16 @@ TernakMatric/
     └── mobile/                       # Flutter + SQLite
 ```
 
-### Modul yang direncanakan tetapi belum berupa crate
+### Status pemecahan & catatan modul
 
 | Rencana di catatan awal | Kondisi aktual |
 | --- | --- |
 | `mod-production-unit` | Diterapkan sebagai `mod-enclosure` |
 | `mod-inventory` | Tabel inventory ada di migrasi; handler saat ini di `mod-feeding` |
-| `mod-analytics` | Kalkulasi di `mod-calculation`; persistensi dan worker di `bins/worker` |
-| `mod-sync` | Handler di `infra-auth/src/sync.rs`; tabel di migrasi `2026112407` |
-| `infra-outbox` | `OutboxWriter` berada di `infra-db/src/outbox.rs` |
+| `mod-analytics` | Terimplementasi sebagai crate `mod-analytics` (+ snapshot harian di `bins/worker`) |
+| `mod-sync` | Terimplementasi sebagai crate `mod-sync` (orkestrasi router `/api/v1/sync/*` & `/api/v1/iot/devices*`) |
+| `infra-outbox` | Terimplementasi sebagai crate `infra-outbox` (dire-export oleh `infra-db`) |
+| Ekosistem & notifikasi | Terimplementasi pada `mod-notifications`, `mod-attachments`, dan `mod-linkage` |
 | `.github/workflows/` | Pipeline CI (`ci-backend-contracts.yml`, `ci-apps.yml`, `ci-database.yml`) untuk Rust, kontrak API, Web/Mobile, & migrasi PostgreSQL + RLS |
 | `Makefile`, `deploy/docker/` | Belum ada; pakai `cargo`, `npm --prefix`, dan `docker compose` langsung |
 
@@ -130,18 +141,21 @@ TernakMatric/
 
 ## 3. Endpoint
 
-Rancangan lengkap ada di [`08-API-SPECIFICATION.md`](08-API-SPECIFICATION.md). Kontrak yang dihasilkan berada di `packages/api-contracts/openapi/ternakmatric.v1.json` dan kini mencakup seluruh modul terpasang (`api-server`, `mod-tenant`, `mod-enclosure`, `mod-species`, `mod-production`, `mod-feeding`, `mod-environment`, `mod-health`, `mod-finance`) dengan path bersih `/api/v1/...`; generasi tipe ke `generated/typescript/schema.d.ts` dilakukan via `npm --prefix packages/api-contracts run gen:ts` setelah dependensi paket kontrak terpasang. Router yang terpasang mencakup grup berikut:
+Rancangan lengkap ada di [`08-API-SPECIFICATION.md`](08-API-SPECIFICATION.md). Kontrak yang dihasilkan berada di `packages/api-contracts/openapi/ternakmatric.v1.json` dan kini mencakup seluruh modul terpasang (`api-server`, `mod-tenant`, `mod-enclosure`, `mod-species`, `mod-production`, `mod-feeding`, `mod-environment`, `mod-health`, `mod-finance`, `mod-analytics`, `mod-notifications`, `mod-attachments`, `mod-linkage`, `mod-sync`) dengan path bersih `/api/v1/...`; generasi tipe ke `generated/typescript/schema.d.ts` dilakukan via `npm --prefix packages/api-contracts run gen:ts` setelah dependensi paket kontrak terpasang. Router yang terpasang mencakup grup berikut:
 
 | Grup | Contoh path | Crate |
 | --- | --- | --- |
 | Auth & tenant | `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/organizations`, `/api/v1/farms` | `mod-tenant` |
 | Enclosure | `/api/v1/enclosures`, `/api/v1/enclosures/{id}/calculate-capacity` | `mod-enclosure` |
 | Produksi | `/api/v1/batches`, `/api/v1/batches/{id}`, `/api/v1/batches/{id}/outputs` | `mod-production` |
-| Pakan & inventory | `/api/v1/feeding`, `/api/v1/batches/{id}/fcr`, `/api/v1/inventory/...` | `mod-feeding` |
-| Lingkungan | `/api/v1/environment/metrics`, `/api/v1/environment/readings` | `mod-environment` |
+| Pakan & inventory | `/api/v1/feeding`, `/api/v1/batches/{id}/fcr`, `/api/v1/batches/{id}/feeding-variance`, `/api/v1/inventory/...` | `mod-feeding` |
+| Lingkungan & IoT | `/api/v1/environment/metrics`, `/api/v1/environment/readings`, `/api/v1/iot/ingest` | `mod-environment` |
 | Kesehatan | `/api/v1/batches/{id}/vaccinations`, `/api/v1/batches/{id}/health-records` | `mod-health` |
-| Keuangan | `/api/v1/finance/expenses`, `/api/v1/finance/sales` | `mod-finance` |
-| Sinkronisasi | `/api/v1/sync/devices`, `/api/v1/sync/push`, `/api/v1/sync/pull`, `/api/v1/sync/conflicts` | `infra-auth` + `bins/api-server` |
+| Keuangan & Kas | `/api/v1/finance/expenses`, `/api/v1/finance/sales`, `/api/v1/finance/accounts` | `mod-finance` |
+| Analitik & Kalkulasi | `/api/v1/analytics/overview`, `/api/v1/batches/{id}/analytics`, `/api/v1/batches/{id}/break-even-simulation` | `mod-analytics` |
+| Notifikasi & Lampiran | `/api/v1/notifications`, `/api/v1/notifications/preferences`, `/api/v1/attachments` | `mod-notifications`, `mod-attachments` |
+| Rantai Pasok & Pasar | `/api/v1/linkage/suppliers`, `/api/v1/linkage/purchase-orders`, `/api/v1/linkage/harvest-listings`, `/api/v1/batches/{id}/traceability` | `mod-linkage` |
+| Sinkronisasi & Perangkat IoT | `/api/v1/sync/devices`, `/api/v1/iot/devices`, `/api/v1/sync/push`, `/api/v1/sync/conflicts` | `mod-sync` |
 | Sistem | `/health`, `/api-docs/openapi.json` | `bins/api-server` |
 
 Semua endpoint memakai prefix `/api/v1` dan sintaks path Axum 0.8 `{id}` (bukan `:id`).
@@ -168,8 +182,8 @@ Semua endpoint memakai prefix `/api/v1` dan sintaks path Axum 0.8 `{id}` (bukan 
 
 ## 5. Catatan
 
-- Seluruh SQL schema & seed disatukan ke [`../backend/migrations/`](../backend/migrations/) (`2026112401`–`2026112409`). Riwayat audit tercatat di [`notes/note-4-migration-audit.md`](notes/note-4-migration-audit.md).
-- Migration yang sudah di-apply bersifat immutable. Penambahan berikutnya dibuat sebagai file baru `2026112410_...`, bukan mengedit file lama.
+- Seluruh SQL schema & seed disatukan ke [`../backend/migrations/`](../backend/migrations/) (`2026112401`–`2026112413`). Riwayat audit tercatat di [`notes/note-4-migration-audit.md`](notes/note-4-migration-audit.md).
+- Migration yang sudah di-apply bersifat immutable. Penambahan berikutnya dibuat sebagai file baru `2026112414_...`, bukan mengedit file lama.
 - Terdapat dua runner migrasi yang masih coexistence: `deploy/db/run-migrations.sh` (`public.schema_migrations`) dan `infra-db::run_migrations()` (`_sqlx_migrations`). Jangan mengaktifkan keduanya tanpa keputusan.
 - Ledger stok, inventory, output, dan finance tidak boleh memakai `client_wins` (ADR 002).
 
@@ -179,11 +193,11 @@ Semua endpoint memakai prefix `/api/v1` dan sintaks path Axum 0.8 `{id}` (bukan 
 
 Urutan berikut mengikuti `docs/notes/note-3.md`, bukan UI terlebih dahulu:
 
-1. Database hardening + migrasi/RLS test — **terimplementasi bersih di SQL (`2026112401`–`2026112409`) & `deploy/db/init-app-role.sql`**, menunggu eksekusi/test di PostgreSQL & CI.
+1. Database hardening + migrasi/RLS test — **terimplementasi di SQL (`2026112401`–`2026112413`) & `deploy/db/init-app-role.sql`**, diverifikasi melalui CI migrasi PostgreSQL.
 2. Backend foundation (config, PgPool, transaksi, error handling) — **ada**.
 3. Auth & multi-tenant (JWT, membership, RBAC, OrganizationContext) — **ada**.
 4. Core animal production (farm, unit, species, batch, stock movement) — **ada**.
-5. Calculation engine + versioning parameter spesies — **ada**, perlu seed profil berversi sesuai ADR 003.
-6. Inventory & finance — **ada**.
-7. Offline sync engine — **terimplementasi sebagian**: policy konflik & audit sinkronisasi sudah terpasang di migrasi `2026112407`/`2026112409`, menunggu pemrosesan queue sync di worker dan uji integrasi DB.
-8. Web & mobile — **scaffold**, belum fokus utama.
+5. Calculation engine + versioning parameter spesies + analitik — **ada** (`mod-calculation` + `mod-analytics` + snapshot harian worker).
+6. Inventory, finance, notifikasi, lampiran, dan linkage — **ada** (`mod-feeding`, `mod-finance`, `mod-notifications`, `mod-attachments`, `mod-linkage`).
+7. Offline sync engine + perangkat IoT V2 — **ada** (`mod-sync`, `infra-outbox`, serta antrean sync & rekonsiliasi ledger di `bins/worker`).
+8. Web & mobile — `apps/web` (Vue 3 SSR) terhubung penuh ke OpenAPI/TS client untuk seluruh domain; `apps/mobile` menunggu tahap fokus berikutnya.

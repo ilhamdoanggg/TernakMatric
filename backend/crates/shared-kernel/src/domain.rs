@@ -106,6 +106,28 @@ impl MovementType {
             Self::Reversal => "reversal",
         }
     }
+
+    pub fn from_db_str(s: &str) -> Result<Self, crate::AppError> {
+        match s {
+            "initial_stock" => Ok(Self::InitialStock),
+            "additional_stock" => Ok(Self::AdditionalStock),
+            "birth" => Ok(Self::Birth),
+            "purchase" => Ok(Self::Purchase),
+            "mortality" => Ok(Self::Mortality),
+            "cull" => Ok(Self::Cull),
+            "harvest" => Ok(Self::Harvest),
+            "egg_collection" => Ok(Self::EggCollection),
+            "milk_collection" => Ok(Self::MilkCollection),
+            "transfer_in" => Ok(Self::TransferIn),
+            "transfer_out" => Ok(Self::TransferOut),
+            "sale" => Ok(Self::Sale),
+            "adjustment" => Ok(Self::Adjustment),
+            "reversal" => Ok(Self::Reversal),
+            other => Err(crate::AppError::Validation(format!(
+                "invalid stock movement_type '{other}'"
+            ))),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

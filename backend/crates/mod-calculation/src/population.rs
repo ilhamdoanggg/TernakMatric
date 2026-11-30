@@ -10,6 +10,26 @@ use utoipa::ToSchema;
 pub struct StockLedgerEntry {
     pub movement_type: MovementType,
     pub quantity_delta: i64,
+    #[serde(default)]
+    pub reversed_movement_type: Option<MovementType>,
+}
+
+impl StockLedgerEntry {
+    pub fn new(movement_type: MovementType, quantity_delta: i64) -> Self {
+        Self {
+            movement_type,
+            quantity_delta,
+            reversed_movement_type: None,
+        }
+    }
+
+    pub fn reversal(quantity_delta: i64, reversed_movement_type: Option<MovementType>) -> Self {
+        Self {
+            movement_type: MovementType::Reversal,
+            quantity_delta,
+            reversed_movement_type,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -22,51 +42,95 @@ pub struct PopulationSummary {
     pub current_alive: i64,
 }
 
+#[derive(Default)]
+struct BucketTotals {
+    stocked: i64,
+    mortality: i64,
+    culled: i64,
+    harvested: i64,
+    transferred_out: i64,
+    balance: i64,
+}
+
+impl BucketTotals {
+    fn apply(&mut self, entry: &StockLedgerEntry) {
+        if !entry.movement_type.affects_live_headcount() {
+            return;
+        }
+        self.balance += entry.quantity_delta;
+        match entry.movement_type {
+            MovementType::InitialStock
+            | MovementType::AdditionalStock
+            | MovementType::Birth
+            | MovementType::Purchase
+            | MovementType::TransferIn => self.stocked += entry.quantity_delta.max(0),
+            MovementType::Mortality => self.mortality += (-entry.quantity_delta).max(0),
+            MovementType::Cull => self.culled += (-entry.quantity_delta).max(0),
+            MovementType::Harvest | MovementType::Sale => {
+                self.harvested += (-entry.quantity_delta).max(0)
+            }
+            MovementType::TransferOut => self.transferred_out += (-entry.quantity_delta).max(0),
+            MovementType::Adjustment => {
+                if entry.quantity_delta > 0 {
+                    self.stocked += entry.quantity_delta;
+                }
+            }
+            MovementType::Reversal => {
+                if let Some(orig_mt) = entry.reversed_movement_type {
+                    if orig_mt.affects_live_headcount() {
+                        match orig_mt {
+                            MovementType::InitialStock
+                            | MovementType::AdditionalStock
+                            | MovementType::Birth
+                            | MovementType::Purchase
+                            | MovementType::TransferIn
+                            | MovementType::Adjustment => self.stocked += entry.quantity_delta,
+                            MovementType::Mortality => self.mortality -= entry.quantity_delta,
+                            MovementType::Cull => self.culled -= entry.quantity_delta,
+                            MovementType::Harvest | MovementType::Sale => {
+                                self.harvested -= entry.quantity_delta
+                            }
+                            MovementType::TransferOut => {
+                                self.transferred_out -= entry.quantity_delta
+                            }
+                            MovementType::Reversal
+                            | MovementType::EggCollection
+                            | MovementType::MilkCollection => {}
+                        }
+                    }
+                }
+            }
+            MovementType::EggCollection | MovementType::MilkCollection => {}
+        }
+    }
+}
+
 /// Computes current population and component totals from append-only `stock_movements`.
+/// Reversals referencing an original movement type adjust the corresponding bucket aggregate;
 /// `EggCollection` and `MilkCollection` do not affect live animal headcount.
 pub fn compute_population_balance(
     entries: &[StockLedgerEntry],
     calculated_at: DateTime<Utc>,
 ) -> Result<CalculationResult<PopulationSummary>, CalculationError> {
-    let mut stocked: i64 = 0;
-    let mut mortality: i64 = 0;
-    let mut culled: i64 = 0;
-    let mut harvested: i64 = 0;
-    let mut transferred_out: i64 = 0;
-    let mut balance: i64 = 0;
-
-    for e in entries {
-        if !e.movement_type.affects_live_headcount() {
-            continue;
-        }
-        balance += e.quantity_delta;
-        match e.movement_type {
-            MovementType::InitialStock
-            | MovementType::AdditionalStock
-            | MovementType::Birth
-            | MovementType::Purchase
-            | MovementType::TransferIn => stocked += e.quantity_delta.max(0),
-            MovementType::Mortality => mortality += (-e.quantity_delta).max(0),
-            MovementType::Cull => culled += (-e.quantity_delta).max(0),
-            MovementType::Harvest | MovementType::Sale => harvested += (-e.quantity_delta).max(0),
-            MovementType::TransferOut => transferred_out += (-e.quantity_delta).max(0),
-            MovementType::Adjustment | MovementType::Reversal => {}
-            MovementType::EggCollection | MovementType::MilkCollection => {}
-        }
+    let mut totals = BucketTotals::default();
+    for entry in entries {
+        totals.apply(entry);
     }
 
-    if balance < 0 {
-        return Err(CalculationError::NegativePopulation { balance });
+    if totals.balance < 0 {
+        return Err(CalculationError::NegativePopulation {
+            balance: totals.balance,
+        });
     }
 
     Ok(CalculationResult::exact(
         PopulationSummary {
-            total_stocked: stocked,
-            total_mortality: mortality,
-            total_culled: culled,
-            total_harvested_or_sold: harvested,
-            total_transferred_out: transferred_out,
-            current_alive: balance,
+            total_stocked: totals.stocked.max(0),
+            total_mortality: totals.mortality.max(0),
+            total_culled: totals.culled.max(0),
+            total_harvested_or_sold: totals.harvested.max(0),
+            total_transferred_out: totals.transferred_out.max(0),
+            current_alive: totals.balance,
         },
         "head",
         "POPULATION_BALANCE",
