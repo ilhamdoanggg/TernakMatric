@@ -1,4 +1,3 @@
-import { reactive } from "vue";
 import type {
   LogConnectionStatus,
   LogEntry,
@@ -6,6 +5,7 @@ import type {
   SystemLogArchiveDto,
   SystemLogContentDto,
 } from "@/types/logs";
+import type { HealthResponse } from "@/types/operations";
 
 export interface LogState {
   archives: SystemLogArchiveDto[];
@@ -20,6 +20,7 @@ export interface LogState {
   selectedLevel: LogLevel | "ALL";
   searchFilter: string;
   notification: { message: string; type: "success" | "error" } | null;
+  apiHealth: HealthResponse | null;
 }
 
 export function createInitialLogState(): LogState {
@@ -36,7 +37,6 @@ export function createInitialLogState(): LogState {
     selectedLevel: "ALL",
     searchFilter: "",
     notification: null,
+    apiHealth: null,
   };
 }
-
-export const logState = reactive<LogState>(createInitialLogState());

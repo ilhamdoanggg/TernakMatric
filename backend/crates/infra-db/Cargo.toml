@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 chrono.workspace = true
 dotenvy.workspace = true
+infra-outbox.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shared-kernel.workspace = true

@@ -33,12 +33,12 @@ Perhitungan produksi ternak adalah nilai jual TernakMatric: kapasitas unit produ
 
 ---
 
-## Catatan implementasi (2026-11-26)
+## Catatan implementasi (diselaraskan 2026-11-30)
 
 Keputusan di atas tetap berlaku. Catatan ini menyelaraskan ekspektasi dengan kondisi aktual tanpa mengubah ADR:
 
-- `mod-calculation` sudah berupa crate murni; seluruh input, termasuk `calculated_at`, menjadi parameter.
-- `species_production_profiles` saat ini dibuat dan dikelola **oleh tenant**, bukan di-seed dengan angka universal. Konsekuensi di atas dimaknai sebagai **katalog species dan metadata formula** di `2026112408_seed_catalogs.sql`, bukan penanaman parameter husbandry. Profile berversi tetap menjadi sumber parameter saat kalkulasi.
-- Daftar metrik yang benar-benar diimplementasikan merujuk ke `backend/crates/mod-calculation/src/` dan `calculation_versions` di `backend/migrations/2026112408_seed_catalogs.sql`.
+- `mod-calculation` sudah berupa crate murni; seluruh input, termasuk `calculated_at`, menjadi parameter, disertai unit test & property-based test di `mod-calculation/src/tests.rs`.
+- `species_production_profiles` saat ini dibuat dan dikelola **oleh tenant**, bukan di-seed dengan angka universal. Konsekuensi di atas dimaknai sebagai **katalog species dan metadata formula** di `2026112408_seed_catalogs.sql`, `2026112412_api_gaps_hardening.sql` (`MILK_OUTPUT_FORECAST`), serta `2026112413_calculation_expansion_ecosystem.sql` (`DAILY_MORTALITY_RATE`, `ENVIRONMENT_PROFILE_CHECK`, `MORTALITY_SPIKE_CHECK`, `ESCALATION_STATUS`, `RATION_REQUIREMENT`, `FEED_STOCK_PROJECTION`, `BREAK_EVEN_PRICE`), bukan penanaman parameter husbandry universal.
+- Orkestrasi endpoint analitik dan simulasi (`overview`, `comparisons`, `feed-stock-projections`, `calculation-runs`, `break-even-simulation`, `ration-plan`) berada pada crate `mod-analytics` dengan persistensi snapshot harian pada `bins/worker`.
 - `CalculationResult` membawa `formula_code`, `formula_version`, `parameter_version`, `calculated_at`, dan `assumptions` seperti disepakati.
 - Status terkait seed/profile dan hardening tercatat di [`../notes/note-4-migration-audit.md`](../notes/note-4-migration-audit.md).

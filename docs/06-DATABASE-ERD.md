@@ -4,7 +4,7 @@
 
 Dokumen ini merangkum desain skema fisik PostgreSQL 16+ pada [`backend/migrations/`](../backend/migrations/) (yang menggabungkan rancangan awal, modul `mod-production`/`mod-health`, seed katalog, dan *hardening* RLS).
 
-> **Status skema**: seluruh DDL, seed global, trigger audit, dan kebijakan RLS telah disatukan ke `backend/migrations/` (`2026112401`–`2026112409`). Kamus data tersimpan di [`data/DATA_DICTIONARY.md`](data/DATA_DICTIONARY.md) dan riwayat audit di [`notes/note-4-migration-audit.md`](notes/note-4-migration-audit.md).
+> **Status skema**: seluruh DDL, seed global, trigger audit, dan kebijakan RLS telah disatukan ke `backend/migrations/` (`2026112401`–`2026112413`). Kamus data tersimpan di [`data/DATA_DICTIONARY.md`](data/DATA_DICTIONARY.md) dan riwayat audit di [`notes/note-4-migration-audit.md`](notes/note-4-migration-audit.md).
 
 ---
 
@@ -14,7 +14,7 @@ Dokumen ini merangkum desain skema fisik PostgreSQL 16+ pada [`backend/migration
 2. **Tenant Boundary `organization_id`** pada seluruh tabel bisnis, dengan dua lapis isolasi:
    - **Composite Foreign Key** `(id, organization_id)` pada semua relasi antar-tabel tenant sehingga referensi lintas-organisasi ditolak oleh DB.
    - **PostgreSQL Row-Level Security (RLS)** aktif (`FORCE ROW LEVEL SECURITY`) dengan GUC `app.current_organization_id` yang diset via `SET LOCAL` di awal transaksi.
-3. **Append-Only Ledgers**: `stock_movements`, `inventory_transaction_lines`, dan `audit_logs` dilindungi trigger `deny_ledger_mutation()` agar tidak dapat di-`UPDATE` maupun di-`DELETE`.
+3. **Append-Only Ledgers**: `stock_movements`, `inventory_transaction_lines`, `financial_ledger_entries`, dan `audit_logs` dilindungi trigger `deny_ledger_mutation()` agar tidak dapat di-`UPDATE` maupun di-`DELETE`.
 4. **Transaction-Maintained Projections**: `population_balances` dan `inventory_balances` diperbarui dalam transaksi yang sama dengan baris ledger disertai *row lock* (`SELECT ... FOR UPDATE`) agar saldo tidak pernah negatif.
 
 ---
@@ -90,5 +90,9 @@ erDiagram
 | `2026112407_init_offline_sync.sql` | `devices`, `sync_operations`, `sync_conflicts`, `outbox_events` |
 | `2026112408_seed_catalogs.sql` | Seed global sebelum RLS hardening (tanpa `BYPASSRLS`): `roles`, `permissions`, `role_permissions`, `unit_types`, `production_systems`, `species` (39 katalog), `environment_metrics`, `plans`, `expense_categories`, dan 23 formula `calculation_versions` |
 | `2026112409_rls_triggers_hardening.sql` | Guard cross-tenant (`assert_global_or_tenant_ref`), trigger *append-only* (`stock_movements`, `inventory_transaction_lines`, `production_outputs`, `audit_logs`, serta `inventory_transactions` menjaga transisi `draft`), trigger `set_created_by` & `set_updated_audit`, serta kebijakan `ENABLE` + `FORCE ROW LEVEL SECURITY` termasuk policy `SELECT` `organization_members` berbasis `current_user_id()` |
+| `2026112410_system_log_archives.sql` | Tabel `system_log_archives` untuk arsip file log harian API server dan worker |
+| `2026112411_worker_snapshots_outbox.sql` | Kolom `calculation_runs.snapshot_date` + indeks deduplikasi harian, `feed_products.min_stock_kg`, tracking publish/dedup `outbox_events`, serta tabel `notifications` ber-RLS |
+| `2026112412_api_gaps_hardening.sql` | Kolom `idempotency_key` + indeks unik parsial (`production_outputs`, `expenses`, `sales`), `inventory_transaction_lines.direction`, `users.is_platform_admin` + RLS, `revoked_tokens`, `organization_invitations` (+ `resolve_invitation_by_token_hash`), serta seed formula `MILK_OUTPUT_FORECAST` |
+| `2026112413_calculation_expansion_ecosystem.sql` | Ekspansi `calculation_runs` & 7 formula baru (`DAILY_MORTALITY_RATE`, `ESCALATION_STATUS`, `RATION_REQUIREMENT`, `FEED_STOCK_PROJECTION`, `BREAK_EVEN_PRICE`, dll.), `notification_preferences` + ekstensi channel `notifications`, `attachments`, kredensial IoT V2 pada `devices` (`resolve_iot_device_by_key_hash`), `financial_accounts` + `financial_ledger_entries`, serta modul rantai pasok hulu-hilir (`suppliers`, `supplier_catalog_items`, `group_buying_pools`, `purchase_orders`, `purchase_order_items`, `buyers`, `harvest_listings`, `offtake_offers`) |
 
-Detail kontrak tiap kolom tersedia pada [`backend/migrations/`](../backend/migrations/) dan [`data/DATA_DICTIONARY.md`](data/DATA_DICTIONARY.md). File migrasi bersifat immutable setelah di-apply; penambahan schema berikutnya dibuat sebagai file `2026112410_...`.
+Detail kontrak tiap kolom tersedia pada [`backend/migrations/`](../backend/migrations/) dan [`data/DATA_DICTIONARY.md`](data/DATA_DICTIONARY.md). File migrasi bersifat immutable setelah di-apply; penambahan schema berikutnya dibuat sebagai file `2026112414_...`.

@@ -36,17 +36,17 @@ Mobile dipakai operator di lapangan/kandang/kolam dan harus tetap bisa mencatat 
 
 ## Konsekuensi
 
-- Saat ini endpoint sync berada di `infra-auth/src/sync.rs` dan dirangkai di `bins/api-server`; outbox berada di `infra-db::OutboxWriter`. Crate `mod-sync`/`infra-outbox` belum ada.
+- Orkestrasi HTTP sync (`/api/v1/sync/*` & `/api/v1/iot/devices*`) berada di crate `mod-sync`, kontrak `SyncDomainApplier` ada di `infra-auth/src/sync.rs`, dan transactional outbox berada di crate `infra-outbox` (dire-export oleh `infra-db`).
 - Migration `2026112407_init_offline_sync.sql` berisi `devices`, `sync_operations`, `sync_conflicts`, indeks `(organization_id, status, received_at)`, serta constraint idempotency.
 - `apps/mobile/lib/storage` = SQLite lokal; `apps/mobile/lib/sync` = queue + retry + cursor; `apps/mobile/lib/offline` = kebijakan dan UI untuk operasi pending dan konflik.
 - CI wajib menguji: retry dua kali tetap satu transaksi, dua command konkuren tidak membuat saldo negatif atau melebihi kapasitas unit, command stale menghasilkan conflict, dan konflik ledger/finance tidak pernah diselesaikan dengan `client_wins`.
 - Endpoint sync harus mengikuti kontrak `/api/v1` dan idempotency key terdokumentasi di `08-API-SPECIFICATION.md` / OpenAPI.
 
-### Catatan implementasi (2026-11-26)
+### Catatan implementasi (diselaraskan 2026-11-30)
 
-Keputusan di atas tetap berlaku dengan penyesuaian berikut:
+Keputusan di atas tetap berlaku dengan kondisi aktual berikut:
 
 - Field yang dipakai migrasi adalah `device_occurred_at`, bukan `occurred_at` (`2026112407_init_offline_sync.sql`).
-- Daftar entity yang dilarang `client_wins` sudah memuat `population_balances` dan `inventory_balances` di `2026112407_init_offline_sync.sql`, `infra-auth/src/sync.rs`, serta `apps/mobile/lib/offline/conflict_policy.dart`.
-- Worker saat ini menjalankan snapshot biomassa dan reminder vaksin; pemrosesan queue sync/rekonsiliasi ledger belum diimplementasikan.
+- Daftar entity yang dilarang `client_wins` sudah memuat `population_balances` dan `inventory_balances` di `2026112407_init_offline_sync.sql`, `infra-auth/src/sync.rs`, `mod-sync`, serta `apps/mobile/lib/offline/conflict_policy.dart`.
+- Worker (`bins/worker`) kini menjalankan snapshot harian komprehensif (`snapshots.rs`), reminder & alert proyeksi stok/lingkungan/mortalitas (`alerts.rs`), pemrosesan antrean `sync_operations` (`sync_worker.rs`), rekonsiliasi ledger (`reconciliation.rs`), serta dispatcher outbox multi-channel (`outbox.rs`).
 - Status lengkap dan riwayat perbaikan ada di [`../notes/note-4-migration-audit.md`](../notes/note-4-migration-audit.md).

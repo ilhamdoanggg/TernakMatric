@@ -139,3 +139,98 @@ pub fn compute_batch_pnl(
         calculated_at,
     ))
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct BreakEvenInput {
+    pub costs: CostBreakdown,
+    pub projected_additional_cost: Decimal,
+    pub sellable_quantity: Decimal,
+    pub unit_label: String,
+    pub target_margin_percents: Vec<Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MarginTargetPrice {
+    pub target_margin_percent: Decimal,
+    pub selling_price_per_unit: Decimal,
+    pub projected_revenue: Decimal,
+    pub projected_profit: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct BreakEvenSimulation {
+    pub total_cost_to_date: Decimal,
+    pub total_projected_cost: Decimal,
+    pub sellable_quantity: Decimal,
+    pub current_break_even_price: Decimal,
+    pub projected_break_even_price: Decimal,
+    pub target_prices: Vec<MarginTargetPrice>,
+}
+
+/// Simulates break-even price floor (`HPP` / `harga impas`, `DOC-12`) including optional
+/// remaining cycle feed/operational costs and target profit margin scenarios.
+/// For margin $m\%$ (`profit / revenue`), selling price is `projected_break_even / (1 - m/100)`.
+pub fn compute_break_even_price(
+    input: &BreakEvenInput,
+    calculated_at: DateTime<Utc>,
+) -> Result<CalculationResult<BreakEvenSimulation>, CalculationError> {
+    let total_cost_to_date = input.costs.total();
+    if total_cost_to_date < Decimal::ZERO || input.projected_additional_cost < Decimal::ZERO {
+        return Err(CalculationError::InvalidInput {
+            field: "costs",
+            reason: "cost totals and projected_additional_cost must be >= 0".into(),
+        });
+    }
+    if input.sellable_quantity <= Decimal::ZERO {
+        return Err(CalculationError::DivisionByZero {
+            context: "break_even_price (sellable_quantity <= 0)",
+        });
+    }
+
+    let total_projected_cost = (total_cost_to_date + input.projected_additional_cost).round_dp(2);
+    let current_break_even = (total_cost_to_date / input.sellable_quantity).round_dp(2);
+    let projected_break_even = (total_projected_cost / input.sellable_quantity).round_dp(2);
+
+    let mut target_prices = Vec::with_capacity(input.target_margin_percents.len());
+    for margin in &input.target_margin_percents {
+        if *margin < Decimal::ZERO || *margin >= dec!(100) {
+            return Err(CalculationError::InvalidInput {
+                field: "target_margin_percents",
+                reason: "target profit margin must be within [0, 100)".into(),
+            });
+        }
+        let denom = Decimal::ONE - (*margin / dec!(100));
+        let price = ((total_projected_cost / input.sellable_quantity) / denom).round_dp(2);
+        let projected_revenue = (price * input.sellable_quantity).round_dp(2);
+        let projected_profit = (projected_revenue - total_projected_cost).round_dp(2);
+        target_prices.push(MarginTargetPrice {
+            target_margin_percent: *margin,
+            selling_price_per_unit: price,
+            projected_revenue,
+            projected_profit,
+        });
+    }
+
+    Ok(CalculationResult::estimate(
+        BreakEvenSimulation {
+            total_cost_to_date: total_cost_to_date.round_dp(2),
+            total_projected_cost,
+            sellable_quantity: input.sellable_quantity.round_dp(3),
+            current_break_even_price: current_break_even,
+            projected_break_even_price: projected_break_even,
+            target_prices,
+        },
+        format!("currency/{}", input.unit_label.trim()),
+        "BREAK_EVEN_PRICE",
+        1,
+        None,
+        calculated_at,
+        None,
+        vec![format!(
+            "Break-even price floor over {} {} including projected additional cost {}.",
+            input.sellable_quantity.round_dp(3),
+            input.unit_label.trim(),
+            input.projected_additional_cost.round_dp(2)
+        )],
+    ))
+}

@@ -12,6 +12,7 @@ mod-calculation.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 shared-kernel.workspace = true
 sqlx.workspace = true
 utoipa.workspace = true

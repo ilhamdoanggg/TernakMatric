@@ -1,4 +1,5 @@
 import { createWebApiClient } from "@/lib/api";
+import type { HealthResponse } from "@/types/operations";
 import type {
   ListLogsQuery,
   LogConnectionStatus,
@@ -43,31 +44,31 @@ export class LogService {
   ) {}
 
   private getClient() {
-    return createWebApiClient(this.getToken?.() ?? undefined, this.getOrgId?.() ?? undefined);
+    return createWebApiClient(this.getToken, this.getOrgId);
   }
 
-  async listArchives(query?: ListLogsQuery): Promise<SystemLogArchiveDto[]> {
-    const client = this.getClient();
-    return client.listSystemLogs(query);
+  health(): Promise<HealthResponse> {
+    return this.getClient().health();
   }
 
-  async getContent(
+  listArchives(query?: ListLogsQuery): Promise<SystemLogArchiveDto[]> {
+    return this.getClient().listSystemLogs(query);
+  }
+
+  getContent(
     fileName: string,
     limit: number = 500,
     tail: boolean = true,
   ): Promise<SystemLogContentDto> {
-    const client = this.getClient();
-    return client.getSystemLogContent(fileName, { limit, tail });
+    return this.getClient().getSystemLogContent(fileName, { limit, tail });
   }
 
-  async sync(): Promise<SyncLogsResponse> {
-    const client = this.getClient();
-    return client.syncSystemLogs();
+  sync(): Promise<SyncLogsResponse> {
+    return this.getClient().syncSystemLogs();
   }
 
   getStreamUrl(): string {
-    const client = this.getClient();
-    return client.getLogStreamUrl();
+    return this.getClient().getLogStreamUrl();
   }
 
   async streamRealtimeLogs(

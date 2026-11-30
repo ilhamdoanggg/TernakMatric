@@ -1,9 +1,9 @@
 use axum::extract::{Path, Query, State};
-use axum::routing::{get, patch};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
-use infra_auth::{ApiError, AppBackendState, AuthPrincipal, Permission};
-use infra_db::{map_sqlx_err, AuditLogger};
+use infra_auth::{ApiError, AppBackendState, AuthPrincipal, Permission, PlatformAdmin};
+use infra_db::{map_sqlx_err, with_user, AuditLogger, OutboxWriter};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use shared_kernel::error::ErrorEnvelope;
@@ -291,6 +291,18 @@ pub async fn create_custom_species<S: AppBackendState>(
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
+    let row_val = serde_json::to_value(&row).unwrap_or_default();
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "species",
+        row.id,
+        "species.create",
+        row_val.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -299,7 +311,7 @@ pub async fn create_custom_species<S: AppBackendState>(
         "species",
         Some(row.id),
         None,
-        Some(serde_json::to_value(&row).unwrap_or_default()),
+        Some(row_val),
     )
     .await
     .map_err(ApiError)?;
@@ -417,6 +429,18 @@ pub async fn create_profile<S: AppBackendState>(
         }
     }
 
+    let row_val = serde_json::to_value(&row).unwrap_or_default();
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "species_production_profiles",
+        row.id,
+        "species_production_profiles.create",
+        row_val.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -425,7 +449,7 @@ pub async fn create_profile<S: AppBackendState>(
         "species_production_profiles",
         Some(row.id),
         None,
-        Some(serde_json::to_value(&row).unwrap_or_default()),
+        Some(row_val),
     )
     .await
     .map_err(ApiError)?;
@@ -536,6 +560,18 @@ pub async fn create_growth_stage<S: AppBackendState>(
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
+    let row_val = serde_json::to_value(&row).unwrap_or_default();
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "growth_stages",
+        row.id,
+        "growth_stages.create",
+        row_val.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -544,7 +580,7 @@ pub async fn create_growth_stage<S: AppBackendState>(
         "growth_stages",
         Some(row.id),
         None,
-        Some(serde_json::to_value(&row).unwrap_or_default()),
+        Some(row_val),
     )
     .await
     .map_err(ApiError)?;
@@ -693,6 +729,18 @@ pub async fn create_feeding_guideline<S: AppBackendState>(
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
+    let row_val = serde_json::to_value(&row).unwrap_or_default();
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "feeding_guidelines",
+        row.id,
+        "feeding_guidelines.create",
+        row_val.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -701,7 +749,7 @@ pub async fn create_feeding_guideline<S: AppBackendState>(
         "feeding_guidelines",
         Some(row.id),
         None,
-        Some(serde_json::to_value(&row).unwrap_or_default()),
+        Some(row_val),
     )
     .await
     .map_err(ApiError)?;
@@ -817,6 +865,18 @@ pub async fn update_feeding_guideline<S: AppBackendState>(
     .await
     .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
+    let after_val = serde_json::to_value(&after).unwrap_or_default();
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "feeding_guidelines",
+        id,
+        "feeding_guidelines.update",
+        after_val.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -825,7 +885,7 @@ pub async fn update_feeding_guideline<S: AppBackendState>(
         "feeding_guidelines",
         Some(id),
         Some(serde_json::to_value(&before).unwrap_or_default()),
-        Some(serde_json::to_value(&after).unwrap_or_default()),
+        Some(after_val),
     )
     .await
     .map_err(ApiError)?;
@@ -886,6 +946,18 @@ pub async fn delete_feeding_guideline<S: AppBackendState>(
         .await
         .map_err(|e| ApiError(map_sqlx_err(e)))?;
 
+    let before_val = serde_json::to_value(&before).unwrap_or_default();
+    OutboxWriter::append(
+        &mut tx,
+        auth.organization_id,
+        "feeding_guidelines",
+        id,
+        "feeding_guidelines.delete",
+        before_val.clone(),
+    )
+    .await
+    .map_err(ApiError)?;
+
     AuditLogger::record(
         &mut tx,
         auth.organization_id,
@@ -893,7 +965,7 @@ pub async fn delete_feeding_guideline<S: AppBackendState>(
         "feeding_guideline.deleted",
         "feeding_guidelines",
         Some(id),
-        Some(serde_json::to_value(&before).unwrap_or_default()),
+        Some(before_val),
         None,
     )
     .await
@@ -903,11 +975,66 @@ pub async fn delete_feeding_guideline<S: AppBackendState>(
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/species",
+    request_body = CreateSpeciesRequest,
+    responses((status = 201, body = SpeciesDto)),
+    tag = "Platform Admin"
+)]
+pub async fn admin_create_system_species<S: AppBackendState>(
+    State(state): State<S>,
+    admin: PlatformAdmin,
+    Json(req): Json<CreateSpeciesRequest>,
+) -> Result<(axum::http::StatusCode, Json<SpeciesDto>), ApiError> {
+    if req.common_name.trim().is_empty() || req.code.trim().is_empty() {
+        return Err(ApiError(AppError::Validation(
+            "species common_name and code must not be empty".into(),
+        )));
+    }
+    let mut tx = state
+        .pool()
+        .begin()
+        .await
+        .map_err(|e| ApiError(map_sqlx_err(e)))?;
+    with_user(&mut *tx, admin.user_id)
+        .await
+        .map_err(|e| ApiError(map_sqlx_err(e)))?;
+
+    let row: SpeciesDto = sqlx::query_as(
+        r#"
+        INSERT INTO species (organization_id, category, common_name, scientific_name, code, description, is_system, created_by)
+        VALUES (NULL, $1, $2, $3, $4, $5, true, $6)
+        RETURNING id, organization_id, category, common_name, scientific_name, code, description,
+                  is_system, is_active, created_at, created_by, updated_at, updated_by
+        "#,
+    )
+    .bind(req.category.as_str())
+    .bind(req.common_name.trim())
+    .bind(&req.scientific_name)
+    .bind(req.code.trim().to_uppercase())
+    .bind(&req.description)
+    .bind(admin.user_id.0)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError(map_sqlx_err(e)))?;
+
+    tx.commit().await.map_err(|e| ApiError(map_sqlx_err(e)))?;
+    Ok((axum::http::StatusCode::CREATED, Json(row)))
+}
+
+pub mod sync_applier;
+pub use sync_applier::apply_sync;
+
 pub fn router<S: AppBackendState>() -> Router<S> {
     Router::new()
         .route(
             "/api/v1/species",
             get(list_species::<S>).post(create_custom_species::<S>),
+        )
+        .route(
+            "/api/v1/admin/species",
+            post(admin_create_system_species::<S>),
         )
         .route(
             "/api/v1/species/{id}/profiles",
@@ -932,6 +1059,7 @@ pub fn router<S: AppBackendState>() -> Router<S> {
     paths(
         list_species,
         create_custom_species,
+        admin_create_system_species,
         list_profiles,
         create_profile,
         list_growth_stages,
