@@ -1,5 +1,5 @@
 use axum::extract::{Path, Query, State};
-use axum::routing::{get, patch, post};
+use axum::routing::{get, patch};
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
 use infra_auth::{ApiError, AppBackendState, AuthPrincipal, Permission};
@@ -120,6 +120,14 @@ pub struct CreateBiosecurityLogRequest {
     pub notes: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct BiosecurityLogQuery {
+    pub enclosure_id: Option<Uuid>,
+    pub activity_type: Option<String>,
+    pub passed: Option<bool>,
+    pub limit: Option<i64>,
+}
+
 #[derive(Debug, Serialize, Deserialize, ToSchema, sqlx::FromRow)]
 pub struct BiosecurityLogDto {
     pub id: Uuid,
@@ -127,7 +135,11 @@ pub struct BiosecurityLogDto {
     pub unit_id: Option<Uuid>,
     pub activity_type: String,
     pub performed_at: DateTime<Utc>,
+    pub agent_used: Option<String>,
+    pub concentration: Option<String>,
+    pub actor_name: Option<String>,
     pub passed: bool,
+    pub notes: Option<String>,
     pub created_at: DateTime<Utc>,
     pub created_by: Option<Uuid>,
     pub updated_at: DateTime<Utc>,
@@ -563,6 +575,59 @@ pub async fn record_mortality<S: AppBackendState>(
 }
 
 #[utoipa::path(
+    get,
+    path = "/api/v1/farms/{id}/biosecurity-logs",
+    params(
+        ("id" = Uuid, Path, description = "Farm ID"),
+        ("enclosure_id" = Option<Uuid>, Query, description = "Filter by enclosure (unit) ID"),
+        ("activity_type" = Option<String>, Query, description = "Filter by activity type"),
+        ("passed" = Option<bool>, Query, description = "Filter by pass/fail outcome"),
+        ("limit" = Option<i64>, Query, description = "Page limit (1..200)")
+    ),
+    responses((status = 200, body = [BiosecurityLogDto])),
+    tag = "Health & Biosecurity"
+)]
+pub async fn list_biosecurity_logs<S: AppBackendState>(
+    State(state): State<S>,
+    auth: AuthPrincipal,
+    Path(farm_id): Path<Uuid>,
+    Query(query): Query<BiosecurityLogQuery>,
+) -> Result<Json<Vec<BiosecurityLogDto>>, ApiError> {
+    let limit = query.limit.unwrap_or(100).clamp(1, 200);
+    let mut tx = auth
+        .context()
+        .begin_tx(state.pool())
+        .await
+        .map_err(ApiError)?;
+    let rows: Vec<BiosecurityLogDto> = sqlx::query_as(
+        r#"
+        SELECT id, farm_id, unit_id, activity_type, performed_at,
+               agent_used, concentration, actor_name, passed, notes,
+               created_at, created_by, updated_at, updated_by
+        FROM biosecurity_logs
+        WHERE organization_id = $1
+          AND farm_id = $2
+          AND ($3::uuid IS NULL OR unit_id = $3)
+          AND ($4::text IS NULL OR activity_type = $4)
+          AND ($5::bool IS NULL OR passed = $5)
+        ORDER BY performed_at DESC, created_at DESC
+        LIMIT $6
+        "#,
+    )
+    .bind(auth.organization_id.0)
+    .bind(farm_id)
+    .bind(query.enclosure_id)
+    .bind(query.activity_type)
+    .bind(query.passed)
+    .bind(limit)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| ApiError(map_sqlx_err(e)))?;
+    tx.commit().await.map_err(|e| ApiError(map_sqlx_err(e)))?;
+    Ok(Json(rows))
+}
+
+#[utoipa::path(
     post,
     path = "/api/v1/farms/{id}/biosecurity-logs",
     params(("id" = Uuid, Path, description = "Farm ID")),
@@ -589,7 +654,8 @@ pub async fn record_biosecurity_log<S: AppBackendState>(
             agent_used, concentration, actor_name, passed, notes, created_by
         )
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-        RETURNING id, farm_id, unit_id, activity_type, performed_at, passed,
+        RETURNING id, farm_id, unit_id, activity_type, performed_at,
+                  agent_used, concentration, actor_name, passed, notes,
                   created_at, created_by, updated_at, updated_by
         "#,
     )
@@ -625,6 +691,9 @@ pub async fn record_biosecurity_log<S: AppBackendState>(
     Ok((axum::http::StatusCode::CREATED, Json(row)))
 }
 
+pub mod sync_applier;
+pub use sync_applier::apply_sync;
+
 pub fn router<S: AppBackendState>() -> Router<S> {
     Router::new()
         .route(
@@ -645,7 +714,7 @@ pub fn router<S: AppBackendState>() -> Router<S> {
         )
         .route(
             "/api/v1/farms/{id}/biosecurity-logs",
-            post(record_biosecurity_log::<S>),
+            get(list_biosecurity_logs::<S>).post(record_biosecurity_log::<S>),
         )
 }
 
@@ -659,6 +728,7 @@ pub fn router<S: AppBackendState>() -> Router<S> {
         record_health_event,
         list_mortalities,
         record_mortality,
+        list_biosecurity_logs,
         record_biosecurity_log
     ),
     components(schemas(

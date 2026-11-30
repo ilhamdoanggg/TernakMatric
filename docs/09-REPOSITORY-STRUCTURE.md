@@ -33,6 +33,8 @@ TernakMatric/
 ├── README.md
 ├── docker-compose.yml                # PostgreSQL 16 + runner migrasi
 ├── .env.example
+├── .github/
+│   └── workflows/                    # GitHub Actions CI workflows
 │
 ├── docs/                             # Seluruh dokumentasi produk, arsitektur, data, & catatan
 │   ├── README.md                     # Indeks dokumentasi
@@ -121,7 +123,7 @@ TernakMatric/
 | `mod-analytics` | Kalkulasi di `mod-calculation`; persistensi dan worker di `bins/worker` |
 | `mod-sync` | Handler di `infra-auth/src/sync.rs`; tabel di migrasi `2026112407` |
 | `infra-outbox` | `OutboxWriter` berada di `infra-db/src/outbox.rs` |
-| `.github/workflows/` | Belum ada; perintah CI masih dijalankan manual sesuai `AGENTS.md` |
+| `.github/workflows/` | Pipeline CI (`ci-backend-contracts.yml`, `ci-apps.yml`, `ci-database.yml`) untuk Rust, kontrak API, Web/Mobile, & migrasi PostgreSQL + RLS |
 | `Makefile`, `deploy/docker/` | Belum ada; pakai `cargo`, `npm --prefix`, dan `docker compose` langsung |
 
 ---

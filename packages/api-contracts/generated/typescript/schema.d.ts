@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refresh_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -82,6 +98,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batches/{batch_id}/tags/{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update_individual_tag"];
         trace?: never;
     };
     "/api/v1/batches/{id}": {
@@ -142,6 +174,22 @@ export interface paths {
         get: operations["list_growth_samples"];
         put?: never;
         post: operations["record_growth_sample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batches/{id}/harvest-forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["forecast_batch_harvest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -222,6 +270,22 @@ export interface paths {
         get: operations["list_individual_tags"];
         put?: never;
         post: operations["register_individual_tag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batches/{id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["transfer_batch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -395,7 +459,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["list_biosecurity_logs"];
         put?: never;
         post: operations["record_biosecurity_log"];
         delete?: never;
@@ -420,6 +484,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/feed-products/{id}/conversions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_feed_unit_conversions"];
+        put?: never;
+        post: operations["create_feed_unit_conversion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feed-products/{id}/conversions/{from_unit}/{to_unit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_feed_unit_conversion"];
+        options?: never;
+        head?: never;
+        patch: operations["update_feed_unit_conversion"];
+        trace?: never;
+    };
     "/api/v1/feeding": {
         parameters: {
             query?: never;
@@ -434,6 +530,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feeding-guidelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_feeding_guidelines"];
+        put?: never;
+        post: operations["create_feeding_guideline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feeding-guidelines/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_feeding_guideline"];
+        options?: never;
+        head?: never;
+        patch: operations["update_feeding_guideline"];
         trace?: never;
     };
     "/api/v1/finance/expense-categories": {
@@ -580,6 +708,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/species/profiles/{profile_id}/growth-stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_growth_stages"];
+        put?: never;
+        post: operations["create_growth_stage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/species/{id}/profiles": {
         parameters: {
             query?: never;
@@ -606,6 +750,22 @@ export interface paths {
         get: operations["sync_conflicts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/conflicts/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sync_resolve_conflict"];
         delete?: never;
         options?: never;
         head?: never;
@@ -654,6 +814,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["sync_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_system_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stream_system_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sync_system_logs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs/{file_name}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_system_log_content"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -749,6 +973,12 @@ export interface components {
         AuthTokenResponse: {
             access_token: string;
             email: string;
+            /** Format: int64 */
+            expires_in_seconds: number;
+            /** Format: int64 */
+            refresh_expires_in_seconds: number;
+            refresh_token: string;
+            token_type: string;
             /** Format: uuid */
             user_id: string;
         };
@@ -829,14 +1059,52 @@ export interface components {
             hpp_per_kg_live?: null | components["schemas"]["CalculationResult_String"];
             pnl: components["schemas"]["CalculationResult_BatchPnlSummary"];
         };
+        BatchHarvestForecastResponse: {
+            /** Format: uuid */
+            batch_id: string;
+            /** Format: int64 */
+            current_alive_population: number;
+            /** Format: int64 */
+            days_until_harvest: number;
+            egg_forecast?: null | components["schemas"]["CalculationResult_String"];
+            meat_forecast?: null | components["schemas"]["CalculationResult_MeatHarvestForecast"];
+        };
         BatchPnlSummary: {
             net_profit: string;
             profit_margin_percent?: string | null;
             total_cost: string;
             total_revenue: string;
         };
+        BatchUnitAssignmentDto: {
+            /** Format: int32 */
+            allocated_count?: number | null;
+            /** Format: date-time */
+            assigned_at: string;
+            /** Format: uuid */
+            batch_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            /** Format: uuid */
+            enclosure_id: string;
+            /** Format: uuid */
+            id: string;
+            notes?: string | null;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: date-time */
+            released_at?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            updated_by?: string | null;
+        };
         BiosecurityLogDto: {
             activity_type: string;
+            actor_name?: string | null;
+            agent_used?: string | null;
+            concentration?: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: uuid */
@@ -845,6 +1113,7 @@ export interface components {
             farm_id: string;
             /** Format: uuid */
             id: string;
+            notes?: string | null;
             passed: boolean;
             /** Format: date-time */
             performed_at: string;
@@ -919,6 +1188,23 @@ export interface components {
                 mode: components["schemas"]["FcrMode"];
             };
         };
+        CalculationResult_MeatHarvestForecast: {
+            assumptions: components["schemas"]["CalculationAssumptions"];
+            /** Format: date-time */
+            calculated_at: string;
+            formula_code: string;
+            /** Format: int32 */
+            formula_version: number;
+            /** Format: int32 */
+            parameter_version?: number | null;
+            unit: string;
+            value: {
+                projected_abw_g: string;
+                projected_harvest_kg: string;
+                /** Format: int64 */
+                projected_population: number;
+            };
+        };
         CalculationResult_String: {
             assumptions: components["schemas"]["CalculationAssumptions"];
             /** Format: date-time */
@@ -939,6 +1225,8 @@ export interface components {
             requested_addition: string;
             utilization_percent: string;
         };
+        /** @enum {string} */
+        ConflictResolution: "server_wins" | "client_wins" | "merged" | "manual";
         CostBreakdown: {
             feed_cost: string;
             health_and_vaccine_cost: string;
@@ -1021,6 +1309,25 @@ export interface components {
             protein_percent?: string | null;
             sku: string;
         };
+        CreateFeedUnitConversionRequest: {
+            factor: string;
+            from_unit: string;
+            to_unit: string;
+        };
+        CreateFeedingGuidelineRequest: {
+            feeding_rate_basis: string;
+            feeding_rate_value: string;
+            /** Format: uuid */
+            growth_stage_id: string;
+            /** Format: int32 */
+            meals_per_day?: number | null;
+            notes?: string | null;
+            source?: string | null;
+            /** Format: date-time */
+            valid_from?: string | null;
+            /** Format: date-time */
+            valid_until?: string | null;
+        };
         CreateGrowthSampleRequest: {
             average_length_cm?: string | null;
             method?: string | null;
@@ -1030,6 +1337,17 @@ export interface components {
             /** Format: date-time */
             sampled_at: string;
             total_sample_weight_g: string;
+        };
+        CreateGrowthStageRequest: {
+            /** Format: int32 */
+            max_age_days?: number | null;
+            max_weight_g?: string | null;
+            /** Format: int32 */
+            min_age_days?: number | null;
+            min_weight_g?: string | null;
+            name: string;
+            /** Format: int32 */
+            sort_order: number;
         };
         CreateHealthRecordRequest: {
             category: string;
@@ -1075,6 +1393,7 @@ export interface components {
         };
         CreateProfileRequest: {
             code: string;
+            growth_stages?: components["schemas"]["CreateGrowthStageRequest"][] | null;
             name: string;
             parameters: unknown;
             /** Format: uuid */
@@ -1305,6 +1624,52 @@ export interface components {
             /** Format: uuid */
             updated_by?: string | null;
         };
+        FeedUnitConversionDto: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            factor: string;
+            /** Format: uuid */
+            feed_product_id: string;
+            from_unit: string;
+            /** Format: uuid */
+            organization_id: string;
+            to_unit: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            updated_by?: string | null;
+        };
+        FeedingGuidelineDto: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            feeding_rate_basis: string;
+            feeding_rate_value: string;
+            /** Format: uuid */
+            growth_stage_id: string;
+            /** Format: uuid */
+            id: string;
+            is_active: boolean;
+            /** Format: int32 */
+            meals_per_day?: number | null;
+            notes?: string | null;
+            /** Format: uuid */
+            organization_id: string;
+            source?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            updated_by?: string | null;
+            /** Format: date-time */
+            valid_from: string;
+            /** Format: date-time */
+            valid_until?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
         FeedingRecordResponse: {
             /** Format: uuid */
             batch_id: string;
@@ -1353,6 +1718,41 @@ export interface components {
             id: string;
             sgr_percent_per_day?: string | null;
         };
+        GrowthStageDto: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            max_age_days?: number | null;
+            max_weight_g?: string | null;
+            /** Format: int32 */
+            min_age_days?: number | null;
+            min_weight_g?: string | null;
+            name: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: uuid */
+            production_profile_id: string;
+            /** Format: int32 */
+            sort_order: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            updated_by?: string | null;
+        };
+        HarvestForecastRequest: {
+            assumed_survival_rate_percent?: string | null;
+            current_abw_g?: string | null;
+            /** Format: int64 */
+            days_until_harvest?: number | null;
+            expected_adg_g_per_day?: string | null;
+            expected_egg_rate_percent?: string | null;
+            /** Format: int32 */
+            parameter_version?: number | null;
+        };
         HealthRecordDto: {
             /** Format: uuid */
             batch_id: string;
@@ -1389,9 +1789,14 @@ export interface components {
             /** Format: uuid */
             created_by?: string | null;
             /** Format: uuid */
+            dam_tag_id?: string | null;
+            /** Format: uuid */
             id: string;
             initial_weight_g?: string | null;
+            notes?: string | null;
             sex: string;
+            /** Format: uuid */
+            sire_tag_id?: string | null;
             status: string;
             tag_code: string;
             tag_type: string;
@@ -1399,6 +1804,8 @@ export interface components {
             updated_at: string;
             /** Format: uuid */
             updated_by?: string | null;
+            /** Format: int32 */
+            version: number;
         };
         InventoryBalanceDto: {
             default_unit: string;
@@ -1454,9 +1861,25 @@ export interface components {
             metric_value: string;
             unit: string;
         };
+        ListLogsQuery: {
+            /** Format: int64 */
+            limit?: number | null;
+            service_name?: string | null;
+            status?: string | null;
+        };
+        LogContentQuery: {
+            limit?: number | null;
+            tail?: boolean | null;
+        };
         LoginRequest: {
             email: string;
             password: string;
+        };
+        MeatHarvestForecast: {
+            projected_abw_g: string;
+            projected_harvest_kg: string;
+            /** Format: int64 */
+            projected_population: number;
         };
         MemberDto: {
             display_name: string;
@@ -1612,6 +2035,9 @@ export interface components {
             quantity: number;
             suspected_cause?: string | null;
         };
+        RefreshTokenRequest: {
+            refresh_token: string;
+        };
         RegisterDeviceRequest: {
             device_label?: string | null;
             device_public_id: string;
@@ -1642,6 +2068,11 @@ export interface components {
             sire_tag_id?: string | null;
             tag_code: string;
             tag_type?: string | null;
+        };
+        ResolveSyncConflictRequest: {
+            merged_payload?: unknown;
+            notes?: string | null;
+            resolution: components["schemas"]["ConflictResolution"];
         };
         SaleDto: {
             /** Format: uuid */
@@ -1798,9 +2229,18 @@ export interface components {
             /** Format: uuid */
             id: string;
             resolution?: string | null;
+            /** Format: date-time */
+            resolved_at?: string | null;
+            /** Format: uuid */
+            resolved_by?: string | null;
             server_snapshot?: unknown;
             /** Format: uuid */
             sync_operation_id: string;
+        };
+        SyncLogsResponse: {
+            log_dir: string;
+            scanned_files: number;
+            synced_archives: number;
         };
         /** @enum {string} */
         SyncOperationType: "create" | "update" | "delete";
@@ -1829,6 +2269,59 @@ export interface components {
         };
         /** @enum {string} */
         SyncStatus: "pending" | "applied" | "rejected" | "conflict";
+        SystemLogArchiveDto: {
+            /** Format: date-time */
+            archived_at: string;
+            checksum_sha256?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            file_name: string;
+            file_path: string;
+            /** Format: int64 */
+            file_size_bytes: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            line_count: number;
+            /** Format: date */
+            log_date: string;
+            /** Format: uuid */
+            organization_id?: string | null;
+            service_name: string;
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SystemLogContentDto: {
+            file_name: string;
+            file_path: string;
+            is_truncated: boolean;
+            lines: string[];
+            returned_lines: number;
+            total_lines: number;
+        };
+        TransferBatchRequest: {
+            notes?: string | null;
+            /** Format: uuid */
+            to_enclosure_id: string;
+            /** Format: date-time */
+            transferred_at?: string | null;
+        };
+        TransferBatchResponse: {
+            /** Format: uuid */
+            active_enclosure_id: string;
+            /** Format: int32 */
+            allocated_count: number;
+            assignment: components["schemas"]["BatchUnitAssignmentDto"];
+            /** Format: uuid */
+            batch_id: string;
+            batch_status: string;
+            /** Format: int32 */
+            batch_version: number;
+            capacity_evaluation?: null | components["schemas"]["CalculationResult_CapacityEvaluation"];
+            /** Format: uuid */
+            previous_enclosure_id?: string | null;
+        };
         UnitTypeDto: {
             code: string;
             description?: string | null;
@@ -1855,6 +2348,27 @@ export interface components {
             longitude?: string | null;
             name?: string | null;
             status?: string | null;
+        };
+        UpdateFeedUnitConversionRequest: {
+            factor: string;
+        };
+        UpdateFeedingGuidelineRequest: {
+            feeding_rate_basis?: string | null;
+            feeding_rate_value?: string | null;
+            is_active?: boolean | null;
+            /** Format: int32 */
+            meals_per_day?: number | null;
+            notes?: string | null;
+            source?: string | null;
+            /** Format: date-time */
+            valid_until?: string | null;
+        };
+        UpdateIndividualTagRequest: {
+            notes?: string | null;
+            sex?: string | null;
+            status?: string | null;
+            /** Format: uuid */
+            target_batch_id?: string | null;
         };
         UpdateVaccinationStatusRequest: {
             /** Format: date-time */
@@ -1941,6 +2455,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthTokenResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    refresh_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshTokenRequest"];
             };
         };
         responses: {
@@ -2050,6 +2595,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchDetailDto"][];
+                };
+            };
+        };
+    };
+    update_individual_tag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Batch ID */
+                batch_id: string;
+                /** @description Individual Tag ID */
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIndividualTagRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndividualTagDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
@@ -2198,6 +2787,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GrowthSampleResponse"];
+                };
+            };
+        };
+    };
+    forecast_batch_harvest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Batch ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarvestForecastRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchHarvestForecastResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
@@ -2416,6 +3047,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IndividualTagDto"];
+                };
+            };
+        };
+    };
+    transfer_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Batch ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferBatchRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferBatchResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
@@ -2739,6 +3428,37 @@ export interface operations {
             };
         };
     };
+    list_biosecurity_logs: {
+        parameters: {
+            query?: {
+                /** @description Filter by enclosure (unit) ID */
+                enclosure_id?: string;
+                /** @description Filter by activity type */
+                activity_type?: string;
+                /** @description Filter by pass/fail outcome */
+                passed?: boolean;
+                /** @description Page limit (1..200) */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Farm ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BiosecurityLogDto"][];
+                };
+            };
+        };
+    };
     record_biosecurity_log: {
         parameters: {
             query?: never;
@@ -2807,6 +3527,157 @@ export interface operations {
             };
         };
     };
+    list_feed_unit_conversions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Feed Product ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedUnitConversionDto"][];
+                };
+            };
+        };
+    };
+    create_feed_unit_conversion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Feed Product ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFeedUnitConversionRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedUnitConversionDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_feed_unit_conversion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Feed Product ID */
+                id: string;
+                /** @description Source unit */
+                from_unit: string;
+                /** @description Target unit */
+                to_unit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feed unit conversion deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    update_feed_unit_conversion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Feed Product ID */
+                id: string;
+                /** @description Source unit (kg, g, bag, unit, liter) */
+                from_unit: string;
+                /** @description Target unit (kg, g, bag, unit, liter) */
+                to_unit: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFeedUnitConversionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedUnitConversionDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     record_feeding: {
         parameters: {
             query?: never;
@@ -2826,6 +3697,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedingRecordResponse"];
+                };
+            };
+        };
+    };
+    list_feeding_guidelines: {
+        parameters: {
+            query?: {
+                /** @description Filter by growth stage ID */
+                growth_stage_id?: string;
+                /** @description Filter by species production profile ID */
+                production_profile_id?: string;
+                /** @description Return only active guidelines */
+                active_only?: boolean;
+                /** @description Page limit (1..200) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedingGuidelineDto"][];
+                };
+            };
+        };
+    };
+    create_feeding_guideline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFeedingGuidelineRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedingGuidelineDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_feeding_guideline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Feeding Guideline ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feeding guideline deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    update_feeding_guideline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Feeding Guideline ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFeedingGuidelineRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedingGuidelineDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
@@ -3126,6 +4135,78 @@ export interface operations {
             };
         };
     };
+    list_growth_stages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Species Production Profile ID */
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthStageDto"][];
+                };
+            };
+        };
+    };
+    create_growth_stage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Species Production Profile ID */
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGrowthStageRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthStageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_profiles: {
         parameters: {
             query?: never;
@@ -3193,6 +4274,64 @@ export interface operations {
             };
         };
     };
+    sync_resolve_conflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sync Conflict ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveSyncConflictRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncConflictRecord"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     sync_register_device: {
         parameters: {
             query?: never;
@@ -3254,6 +4393,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncPushResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_system_logs: {
+        parameters: {
+            query?: {
+                /** @description Filter by service name */
+                service_name?: string;
+                /** @description Filter by status (active/archived) */
+                status?: string;
+                /** @description Page limit (1..200) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemLogArchiveDto"][];
+                };
+            };
+        };
+    };
+    stream_system_logs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-Sent Events text/event-stream with realtime log lines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sync_system_logs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncLogsResponse"];
+                };
+            };
+        };
+    };
+    get_system_log_content: {
+        parameters: {
+            query?: {
+                /** @description Max lines to return (1..2000) */
+                limit?: number;
+                /** @description Return last N lines instead of first N lines */
+                tail?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Log file name (e.g. 27-11-2026.log) */
+                file_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemLogContentDto"];
                 };
             };
         };

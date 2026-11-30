@@ -1,0 +1,100 @@
+name: Web & Mobile Apps
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web Dashboard (Vue 3 SSR)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            packages/api-contracts/package-lock.json
+            apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm --prefix packages/api-contracts ci
+          npm --prefix apps/web ci
+
+      - name: Typecheck web app
+        run: npm --prefix apps/web run typecheck
+
+      - name: Build staging SSR bundle
+        run: npm --prefix apps/web run build:staging
+
+      - name: Build production SSR bundle
+        run: npm --prefix apps/web run build
+
+      - name: Verify SSR rendering & HTTP routes
+        run: |
+          node --input-type=module -e '
+            const { render } = await import("./apps/web/dist/server/entry-server.js");
+            for (const route of ["/", "/logs"]) {
+              const { html } = await render(route);
+              if (!html || html.length < 100) {
+                throw new Error(`Empty SSR render output for ${route}`);
+              }
+              console.log(`SSR render(${route}) OK (${html.length} bytes)`);
+            }
+          '
+
+          NODE_ENV=production PORT=3000 node apps/web/server.mjs &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+
+          for route in "/" "/logs"; do
+            body=$(curl -sf --retry 10 --retry-delay 1 --retry-connrefused "http://127.0.0.1:3000${route}")
+            if echo "$body" | grep -q "<!--ssr-outlet-->"; then
+              echo "::error::Unrendered SSR placeholder found on route ${route}"
+              exit 1
+            fi
+            echo "HTTP SSR GET ${route} OK"
+          done
+
+  mobile:
+    name: Mobile App (Flutter)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show Flutter version
+        run: flutter --version
+
+      - name: Fetch pub dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart & Flutter code
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        run: flutter test

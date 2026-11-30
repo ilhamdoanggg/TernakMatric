@@ -7,6 +7,9 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@ternakmatric/api-contracts": fileURLToPath(
+        new URL("../../packages/api-contracts/src/index.ts", import.meta.url),
+      ),
     },
   },
 });

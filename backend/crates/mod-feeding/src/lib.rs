@@ -1,5 +1,5 @@
 use axum::extract::{Path, Query, State};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
 use infra_auth::{ApiError, AppBackendState, AuthPrincipal, Permission};
@@ -7,6 +7,7 @@ use infra_db::{map_sqlx_err, AuditLogger};
 use mod_calculation::{compute_fcr, CalculationResult, FcrInput, FcrMode, FcrSummary};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use shared_kernel::error::ErrorEnvelope;
 use shared_kernel::{convert_mass_to_kg, AppError};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
@@ -56,6 +57,31 @@ pub struct FeedProductDto {
     pub created_by: Option<Uuid>,
     pub updated_at: DateTime<Utc>,
     pub updated_by: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema, sqlx::FromRow)]
+pub struct FeedUnitConversionDto {
+    pub organization_id: Uuid,
+    pub feed_product_id: Uuid,
+    pub from_unit: String,
+    pub to_unit: String,
+    pub factor: Decimal,
+    pub created_at: DateTime<Utc>,
+    pub created_by: Option<Uuid>,
+    pub updated_at: DateTime<Utc>,
+    pub updated_by: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct CreateFeedUnitConversionRequest {
+    pub from_unit: String,
+    pub to_unit: String,
+    pub factor: Decimal,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct UpdateFeedUnitConversionRequest {
+    pub factor: Decimal,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -801,6 +827,329 @@ pub async fn list_inventory_balances<S: AppBackendState>(
     Ok(Json(rows))
 }
 
+fn validate_feed_unit_code(unit: &str) -> Result<(), AppError> {
+    match unit {
+        "kg" | "g" | "bag" | "unit" | "liter" => Ok(()),
+        other => Err(AppError::Validation(format!(
+            "unsupported feed unit '{other}'; expected kg, g, bag, unit, or liter"
+        ))),
+    }
+}
+
+fn validate_feed_conversion_input(
+    from_unit: &str,
+    to_unit: &str,
+    factor: Decimal,
+) -> Result<(), AppError> {
+    validate_feed_unit_code(from_unit)?;
+    validate_feed_unit_code(to_unit)?;
+    if from_unit == to_unit {
+        return Err(AppError::Validation(
+            "from_unit and to_unit must be different".into(),
+        ));
+    }
+    if factor <= Decimal::ZERO {
+        return Err(AppError::Validation("conversion factor must be > 0".into()));
+    }
+    Ok(())
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/feed-products/{id}/conversions",
+    params(("id" = Uuid, Path, description = "Feed Product ID")),
+    responses((status = 200, body = [FeedUnitConversionDto])),
+    tag = "Feeding & Inventory"
+)]
+pub async fn list_feed_unit_conversions<S: AppBackendState>(
+    State(state): State<S>,
+    auth: AuthPrincipal,
+    Path(feed_product_id): Path<Uuid>,
+) -> Result<Json<Vec<FeedUnitConversionDto>>, ApiError> {
+    let mut tx = auth
+        .context()
+        .begin_tx(state.pool())
+        .await
+        .map_err(ApiError)?;
+    let rows: Vec<FeedUnitConversionDto> = sqlx::query_as(
+        r#"
+        SELECT organization_id, feed_product_id, from_unit, to_unit, factor,
+               created_at, created_by, updated_at, updated_by
+        FROM feed_unit_conversions
+        WHERE organization_id = $1 AND feed_product_id = $2
+        ORDER BY from_unit ASC, to_unit ASC
+        "#,
+    )
+    .bind(auth.organization_id.0)
+    .bind(feed_product_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| ApiError(map_sqlx_err(e)))?;
+    tx.commit().await.map_err(|e| ApiError(map_sqlx_err(e)))?;
+    Ok(Json(rows))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/feed-products/{id}/conversions",
+    params(("id" = Uuid, Path, description = "Feed Product ID")),
+    request_body = CreateFeedUnitConversionRequest,
+    responses(
+        (status = 201, body = FeedUnitConversionDto),
+        (status = 400, body = ErrorEnvelope),
+        (status = 404, body = ErrorEnvelope),
+        (status = 409, body = ErrorEnvelope)
+    ),
+    tag = "Feeding & Inventory"
+)]
+pub async fn create_feed_unit_conversion<S: AppBackendState>(
+    State(state): State<S>,
+    auth: AuthPrincipal,
+    Path(feed_product_id): Path<Uuid>,
+    Json(req): Json<CreateFeedUnitConversionRequest>,
+) -> Result<(axum::http::StatusCode, Json<FeedUnitConversionDto>), ApiError> {
+    auth.require(Permission::FeedingWrite).map_err(ApiError)?;
+    let from_unit = req.from_unit.trim();
+    let to_unit = req.to_unit.trim();
+    validate_feed_conversion_input(from_unit, to_unit, req.factor).map_err(ApiError)?;
+
+    let mut tx = auth
+        .context()
+        .begin_tx(state.pool())
+        .await
+        .map_err(ApiError)?;
+
+    let prod_exists: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM feed_products WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(auth.organization_id.0)
+    .bind(feed_product_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| ApiError(map_sqlx_err(e)))?;
+
+    if prod_exists.is_none() {
+        return Err(ApiError(AppError::NotFound(
+            "feed product not found".into(),
+        )));
+    }
+
+    let row: FeedUnitConversionDto = sqlx::query_as(
+        r#"
+        INSERT INTO feed_unit_conversions (
+            organization_id, feed_product_id, from_unit, to_unit, factor, created_by
+        )
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING organization_id, feed_product_id, from_unit, to_unit, factor,
+                  created_at, created_by, updated_at, updated_by
+        "#,
+    )
+    .bind(auth.organization_id.0)
+    .bind(feed_product_id)
+    .bind(from_unit)
+    .bind(to_unit)
+    .bind(req.factor)
+    .bind(auth.user_id.0)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError(map_sqlx_err(e)))?;
+
+    AuditLogger::record(
+        &mut tx,
+        auth.organization_id,
+        Some(auth.user_id),
+        "feed_unit_conversion.created",
+        "feed_unit_conversions",
+        Some(feed_product_id),
+        None,
+        Some(serde_json::to_value(&row).unwrap_or_default()),
+    )
+    .await
+    .map_err(ApiError)?;
+
+    tx.commit().await.map_err(|e| ApiError(map_sqlx_err(e)))?;
+    Ok((axum::http::StatusCode::CREATED, Json(row)))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/feed-products/{id}/conversions/{from_unit}/{to_unit}",
+    params(
+        ("id" = Uuid, Path, description = "Feed Product ID"),
+        ("from_unit" = String, Path, description = "Source unit (kg, g, bag, unit, liter)"),
+        ("to_unit" = String, Path, description = "Target unit (kg, g, bag, unit, liter)")
+    ),
+    request_body = UpdateFeedUnitConversionRequest,
+    responses(
+        (status = 200, body = FeedUnitConversionDto),
+        (status = 400, body = ErrorEnvelope),
+        (status = 404, body = ErrorEnvelope)
+    ),
+    tag = "Feeding & Inventory"
+)]
+pub async fn update_feed_unit_conversion<S: AppBackendState>(
+    State(state): State<S>,
+    auth: AuthPrincipal,
+    Path((feed_product_id, from_unit, to_unit)): Path<(Uuid, String, String)>,
+    Json(req): Json<UpdateFeedUnitConversionRequest>,
+) -> Result<Json<FeedUnitConversionDto>, ApiError> {
+    auth.require(Permission::FeedingWrite).map_err(ApiError)?;
+    let from_u = from_unit.trim();
+    let to_u = to_unit.trim();
+    validate_feed_conversion_input(from_u, to_u, req.factor).map_err(ApiError)?;
+
+    let mut tx = auth
+        .context()
+        .begin_tx(state.pool())
+        .await
+        .map_err(ApiError)?;
+
+    let before_opt: Option<FeedUnitConversionDto> = sqlx::query_as(
+        r#"
+        SELECT organization_id, feed_product_id, from_unit, to_unit, factor,
+               created_at, created_by, updated_at, updated_by
+        FROM feed_unit_conversions
+        WHERE organization_id = $1 AND feed_product_id = $2 AND from_unit = $3 AND to_unit = $4
+        FOR UPDATE
+        "#,
+    )
+    .bind(auth.organization_id.0)
+    .bind(feed_product_id)
+    .bind(from_u)
+    .bind(to_u)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| ApiError(map_sqlx_err(e)))?;
+
+    let Some(before) = before_opt else {
+        return Err(ApiError(AppError::NotFound(
+            "feed unit conversion not found".into(),
+        )));
+    };
+
+    let after: FeedUnitConversionDto = sqlx::query_as(
+        r#"
+        UPDATE feed_unit_conversions
+        SET factor = $5,
+            updated_by = $6
+        WHERE organization_id = $1 AND feed_product_id = $2 AND from_unit = $3 AND to_unit = $4
+        RETURNING organization_id, feed_product_id, from_unit, to_unit, factor,
+                  created_at, created_by, updated_at, updated_by
+        "#,
+    )
+    .bind(auth.organization_id.0)
+    .bind(feed_product_id)
+    .bind(from_u)
+    .bind(to_u)
+    .bind(req.factor)
+    .bind(auth.user_id.0)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError(map_sqlx_err(e)))?;
+
+    AuditLogger::record(
+        &mut tx,
+        auth.organization_id,
+        Some(auth.user_id),
+        "feed_unit_conversion.updated",
+        "feed_unit_conversions",
+        Some(feed_product_id),
+        Some(serde_json::to_value(&before).unwrap_or_default()),
+        Some(serde_json::to_value(&after).unwrap_or_default()),
+    )
+    .await
+    .map_err(ApiError)?;
+
+    tx.commit().await.map_err(|e| ApiError(map_sqlx_err(e)))?;
+    Ok(Json(after))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/feed-products/{id}/conversions/{from_unit}/{to_unit}",
+    params(
+        ("id" = Uuid, Path, description = "Feed Product ID"),
+        ("from_unit" = String, Path, description = "Source unit"),
+        ("to_unit" = String, Path, description = "Target unit")
+    ),
+    responses(
+        (status = 204, description = "Feed unit conversion deleted"),
+        (status = 404, body = ErrorEnvelope)
+    ),
+    tag = "Feeding & Inventory"
+)]
+pub async fn delete_feed_unit_conversion<S: AppBackendState>(
+    State(state): State<S>,
+    auth: AuthPrincipal,
+    Path((feed_product_id, from_unit, to_unit)): Path<(Uuid, String, String)>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    auth.require(Permission::FeedingWrite).map_err(ApiError)?;
+    let from_u = from_unit.trim();
+    let to_u = to_unit.trim();
+
+    let mut tx = auth
+        .context()
+        .begin_tx(state.pool())
+        .await
+        .map_err(ApiError)?;
+
+    let before_opt: Option<FeedUnitConversionDto> = sqlx::query_as(
+        r#"
+        SELECT organization_id, feed_product_id, from_unit, to_unit, factor,
+               created_at, created_by, updated_at, updated_by
+        FROM feed_unit_conversions
+        WHERE organization_id = $1 AND feed_product_id = $2 AND from_unit = $3 AND to_unit = $4
+        FOR UPDATE
+        "#,
+    )
+    .bind(auth.organization_id.0)
+    .bind(feed_product_id)
+    .bind(from_u)
+    .bind(to_u)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| ApiError(map_sqlx_err(e)))?;
+
+    let Some(before) = before_opt else {
+        return Err(ApiError(AppError::NotFound(
+            "feed unit conversion not found".into(),
+        )));
+    };
+
+    sqlx::query(
+        r#"
+        DELETE FROM feed_unit_conversions
+        WHERE organization_id = $1 AND feed_product_id = $2 AND from_unit = $3 AND to_unit = $4
+        "#,
+    )
+    .bind(auth.organization_id.0)
+    .bind(feed_product_id)
+    .bind(from_u)
+    .bind(to_u)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| ApiError(map_sqlx_err(e)))?;
+
+    AuditLogger::record(
+        &mut tx,
+        auth.organization_id,
+        Some(auth.user_id),
+        "feed_unit_conversion.deleted",
+        "feed_unit_conversions",
+        Some(feed_product_id),
+        Some(serde_json::to_value(&before).unwrap_or_default()),
+        None,
+    )
+    .await
+    .map_err(ApiError)?;
+
+    tx.commit().await.map_err(|e| ApiError(map_sqlx_err(e)))?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+pub mod sync_applier;
+pub use sync_applier::apply_sync;
+
 pub fn router<S: AppBackendState>() -> Router<S> {
     Router::new()
         .route(
@@ -810,6 +1159,14 @@ pub fn router<S: AppBackendState>() -> Router<S> {
         .route(
             "/api/v1/feed-products",
             get(list_feed_products::<S>).post(create_feed_product::<S>),
+        )
+        .route(
+            "/api/v1/feed-products/{id}/conversions",
+            get(list_feed_unit_conversions::<S>).post(create_feed_unit_conversion::<S>),
+        )
+        .route(
+            "/api/v1/feed-products/{id}/conversions/{from_unit}/{to_unit}",
+            patch(update_feed_unit_conversion::<S>).delete(delete_feed_unit_conversion::<S>),
         )
         .route(
             "/api/v1/inventory/balances",
@@ -825,11 +1182,59 @@ pub fn router<S: AppBackendState>() -> Router<S> {
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(list_warehouses, create_warehouse, list_feed_products, create_feed_product, list_inventory_balances, create_inventory_transaction, record_feeding, get_batch_fcr),
+    paths(
+        list_warehouses,
+        create_warehouse,
+        list_feed_products,
+        create_feed_product,
+        list_feed_unit_conversions,
+        create_feed_unit_conversion,
+        update_feed_unit_conversion,
+        delete_feed_unit_conversion,
+        list_inventory_balances,
+        create_inventory_transaction,
+        record_feeding,
+        get_batch_fcr
+    ),
     components(schemas(
-        CreateWarehouseRequest, WarehouseDto, CreateFeedProductRequest, FeedProductDto,
-        InventoryBalanceDto, InventoryLineInput, CreateInventoryTxRequest, InventoryTxResponse,
-        RecordFeedingRequest, FeedingRecordResponse, FcrSummary, CalculationResult<FcrSummary>
+        CreateWarehouseRequest,
+        WarehouseDto,
+        CreateFeedProductRequest,
+        FeedProductDto,
+        FeedUnitConversionDto,
+        CreateFeedUnitConversionRequest,
+        UpdateFeedUnitConversionRequest,
+        InventoryBalanceDto,
+        InventoryLineInput,
+        CreateInventoryTxRequest,
+        InventoryTxResponse,
+        RecordFeedingRequest,
+        FeedingRecordResponse,
+        FcrSummary,
+        CalculationResult<FcrSummary>,
+        ErrorEnvelope
     ))
 )]
 pub struct FeedingApi;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_feed_conversion_validation() {
+        assert!(validate_feed_conversion_input("bag", "kg", Decimal::from(50)).is_ok());
+        assert!(matches!(
+            validate_feed_conversion_input("kg", "kg", Decimal::from(1)),
+            Err(AppError::Validation(_))
+        ));
+        assert!(matches!(
+            validate_feed_conversion_input("bag", "kg", Decimal::ZERO),
+            Err(AppError::Validation(_))
+        ));
+        assert!(matches!(
+            validate_feed_conversion_input("ton", "kg", Decimal::from(1000)),
+            Err(AppError::Validation(_))
+        ));
+    }
+}

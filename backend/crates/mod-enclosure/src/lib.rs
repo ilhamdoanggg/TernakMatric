@@ -410,6 +410,9 @@ pub async fn calculate_capacity<S: AppBackendState>(
     Ok(Json(eval))
 }
 
+pub mod sync_applier;
+pub use sync_applier::apply_sync;
+
 pub fn router<S: AppBackendState>() -> Router<S> {
     Router::new()
         .route("/api/v1/unit-types", get(list_unit_types::<S>))

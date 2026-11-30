@@ -1,0 +1,90 @@
+name: Backend & API Contracts
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust Format, Clippy & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "backend -> target"
+
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path backend/Cargo.toml --all -- --check
+
+      - name: Run Clippy lints
+        run: cargo clippy --manifest-path backend/Cargo.toml --workspace --all-targets -- -D warnings
+
+      - name: Run Rust workspace tests
+        run: cargo test --manifest-path backend/Cargo.toml --workspace
+
+      - name: Build server & worker binaries
+        run: cargo build --manifest-path backend/Cargo.toml -p api-server -p worker
+
+  api-contracts:
+    name: OpenAPI & TypeScript Contracts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "backend -> target"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: packages/api-contracts/package-lock.json
+
+      - name: Install api-contracts dependencies
+        run: npm --prefix packages/api-contracts ci
+
+      - name: Regenerate OpenAPI & TypeScript schemas
+        run: |
+          npm --prefix packages/api-contracts run gen:openapi
+          npm --prefix packages/api-contracts run gen:ts
+
+      - name: Typecheck api-contracts
+        run: npm --prefix packages/api-contracts run typecheck
+
+      - name: Ensure OpenAPI & TypeScript artifacts have no drift
+        run: |
+          if ! git diff --exit-code -- \
+            packages/api-contracts/openapi/ternakmatric.v1.json \
+            packages/api-contracts/generated/typescript/schema.d.ts; then
+            echo "::error::Generated OpenAPI/TypeScript contracts are out of sync with Rust handlers. Run gen:openapi and gen:ts."
+            exit 1
+          fi
