@@ -1,21 +1,24 @@
 import { toRefs } from "vue";
-import { authState } from "./state";
+import type { AuthService } from "@/services/authService";
 import { authMutations } from "./mutation";
 import { createAuthGetters } from "./getter";
 import { createAuthActions } from "./action";
+import type { AuthState } from "./state";
 
-export function useAuthStore() {
-  const getters = createAuthGetters(authState);
-  const actions = createAuthActions(authState);
+export function buildAuthStore(state: AuthState, authService: AuthService) {
+  const getters = createAuthGetters(state);
+  const actions = createAuthActions(state, authService);
 
   return {
-    state: authState,
-    ...toRefs(authState),
+    state,
+    ...toRefs(state),
     mutations: authMutations,
     ...getters,
     ...actions,
   };
 }
+
+export type AuthStore = ReturnType<typeof buildAuthStore>;
 
 export * from "./state";
 export * from "./mutation";

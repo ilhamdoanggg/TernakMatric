@@ -19,16 +19,39 @@ export type SyncOperationType = Schemas["SyncOperationType"];
 export type SyncStatus = Schemas["SyncStatus"];
 
 // Calculation wrapper & results
+export type AlertSeverity = Schemas["AlertSeverity"];
+export type BreakEvenSimulation = Schemas["BreakEvenSimulation"];
 export type CalculationAssumptions = Schemas["CalculationAssumptions"];
 export type CalculationResultBatchPnlSummary =
   Schemas["CalculationResult_BatchPnlSummary"];
+export type CalculationResultBreakEvenSimulation =
+  Schemas["CalculationResult_BreakEvenSimulation"];
 export type CalculationResultCapacityEvaluation =
   Schemas["CalculationResult_CapacityEvaluation"];
+export type CalculationResultEscalationEvaluation =
+  Schemas["CalculationResult_EscalationEvaluation"];
 export type CalculationResultFcrSummary =
   Schemas["CalculationResult_FcrSummary"];
+export type CalculationResultFeedStockProjection =
+  Schemas["CalculationResult_FeedStockProjection"];
 export type CalculationResultMeatHarvestForecast =
   Schemas["CalculationResult_MeatHarvestForecast"];
+export type CalculationResultPopulationSummary =
+  Schemas["CalculationResult_PopulationSummary"];
+export type CalculationResultRationRequirement =
+  Schemas["CalculationResult_RationRequirement"];
 export type CalculationResultString = Schemas["CalculationResult_String"];
+export type ConfidenceLevel = Schemas["ConfidenceLevel"];
+export type EnvironmentAlertEvaluation = Schemas["EnvironmentAlertEvaluation"];
+export type EscalationEvaluation = Schemas["EscalationEvaluation"];
+export type EscalationLevel = Schemas["EscalationLevel"];
+export type FeedStockProjection = Schemas["FeedStockProjection"];
+export type FeedingRateBasis = Schemas["FeedingRateBasis"];
+export type HarvestConfidenceBand = Schemas["HarvestConfidenceBand"];
+export type MarginTargetPrice = Schemas["MarginTargetPrice"];
+export type MortalitySpikeEvaluation = Schemas["MortalitySpikeEvaluation"];
+export type PopulationSummary = Schemas["PopulationSummary"];
+export type RationRequirement = Schemas["RationRequirement"];
 
 export interface CalculationResult<T> {
   value: T;
@@ -52,12 +75,19 @@ export type LogContentQuery = operations["get_system_log_content"]["parameters"]
 // Tenant & Auth
 export type RegisterRequest = Schemas["RegisterRequest"];
 export type LoginRequest = Schemas["LoginRequest"];
+export type LogoutRequest = Schemas["LogoutRequest"];
+export type LogoutResponse = Schemas["LogoutResponse"];
 export type RefreshTokenRequest = Schemas["RefreshTokenRequest"];
+export type AcceptInviteRequest = Schemas["AcceptInviteRequest"];
 export type AuthTokenResponse = Schemas["AuthTokenResponse"];
 export type CreateOrganizationRequest = Schemas["CreateOrganizationRequest"];
 export type OrganizationDto = Schemas["OrganizationDto"];
 export type InviteMemberRequest = Schemas["InviteMemberRequest"];
 export type MemberDto = Schemas["MemberDto"];
+export type PlanDto = Schemas["PlanDto"];
+export type UpsertPlanRequest = Schemas["UpsertPlanRequest"];
+export type SubscriptionDto = Schemas["SubscriptionDto"];
+export type AssignSubscriptionRequest = Schemas["AssignSubscriptionRequest"];
 export type CreateFarmRequest = Schemas["CreateFarmRequest"];
 export type UpdateFarmRequest = Schemas["UpdateFarmRequest"];
 export type FarmDto = Schemas["FarmDto"];
@@ -65,11 +95,14 @@ export type AuditLogDto = Schemas["AuditLogDto"];
 
 // Enclosure
 export type UnitTypeDto = Schemas["UnitTypeDto"];
+export type UpsertUnitTypeRequest = Schemas["UpsertUnitTypeRequest"];
 export type ProductionSystemDto = Schemas["ProductionSystemDto"];
 export type EnclosureGeometry = Schemas["EnclosureGeometry"];
 export type CreateEnclosureRequest = Schemas["CreateEnclosureRequest"];
 export type UpdateEnclosureRequest = Schemas["UpdateEnclosureRequest"];
 export type EnclosureDto = Schemas["EnclosureDto"];
+export type EnclosureActiveBatchDto = Schemas["EnclosureActiveBatchDto"];
+export type EnclosureDetailDto = Schemas["EnclosureDetailDto"];
 export type CalculateCapacityRequest = Schemas["CalculateCapacityRequest"];
 export type CapacityEvaluation = Schemas["CapacityEvaluation"];
 
@@ -95,10 +128,14 @@ export type TransferBatchResponse = Schemas["TransferBatchResponse"];
 export type BatchDto = Schemas["BatchDto"];
 export type BatchDetailDto = Schemas["BatchDetailDto"];
 export type HarvestForecastRequest = Schemas["HarvestForecastRequest"];
+export type HarvestScheduleWindow = Schemas["HarvestScheduleWindow"];
 export type MeatHarvestForecast = Schemas["MeatHarvestForecast"];
 export type BatchHarvestForecastResponse =
   Schemas["BatchHarvestForecastResponse"];
+export type StockMovementDto = Schemas["StockMovementDto"];
 export type StockMovementRequest = Schemas["StockMovementRequest"];
+export type ReverseStockMovementRequest =
+  Schemas["ReverseStockMovementRequest"];
 export type StockMovementResponse = Schemas["StockMovementResponse"];
 export type RegisterTagRequest = Schemas["RegisterTagRequest"];
 export type UpdateIndividualTagRequest = Schemas["UpdateIndividualTagRequest"];
@@ -123,9 +160,15 @@ export type UpdateFeedUnitConversionRequest =
 export type InventoryBalanceDto = Schemas["InventoryBalanceDto"];
 export type InventoryLineInput = Schemas["InventoryLineInput"];
 export type CreateInventoryTxRequest = Schemas["CreateInventoryTxRequest"];
+export type ReverseInventoryTxRequest = Schemas["ReverseInventoryTxRequest"];
+export type InventoryTransactionLineDto =
+  Schemas["InventoryTransactionLineDto"];
+export type InventoryTransactionDto = Schemas["InventoryTransactionDto"];
 export type InventoryTxResponse = Schemas["InventoryTxResponse"];
 export type RecordFeedingRequest = Schemas["RecordFeedingRequest"];
+export type FeedingRecordDto = Schemas["FeedingRecordDto"];
 export type FeedingRecordResponse = Schemas["FeedingRecordResponse"];
+export type FeedingVarianceDto = Schemas["FeedingVarianceDto"];
 export type FcrSummary = Schemas["FcrSummary"];
 
 // Environment
@@ -133,6 +176,8 @@ export type EnvironmentMetricDto = Schemas["EnvironmentMetricDto"];
 export type EnvironmentReadingDto = Schemas["EnvironmentReadingDto"];
 export type CreateReadingRequest = Schemas["CreateReadingRequest"];
 export type IotIngestRequest = Schemas["IotIngestRequest"];
+export type RegisterIotDeviceRequest = Schemas["RegisterIotDeviceRequest"];
+export type RegisterIotDeviceResponse = Schemas["RegisterIotDeviceResponse"];
 
 // Health & Biosecurity
 export type CreateVaccinationScheduleRequest =
@@ -149,8 +194,10 @@ export type CreateBiosecurityLogRequest =
   Schemas["CreateBiosecurityLogRequest"];
 export type BiosecurityLogDto = Schemas["BiosecurityLogDto"];
 
-// Finance
+// Finance & Operational Accounts
 export type ExpenseCategoryDto = Schemas["ExpenseCategoryDto"];
+export type CreateExpenseCategoryRequest =
+  Schemas["CreateExpenseCategoryRequest"];
 export type CreateExpenseRequest = Schemas["CreateExpenseRequest"];
 export type ExpenseDto = Schemas["ExpenseDto"];
 export type SaleItemInput = Schemas["SaleItemInput"];
@@ -162,9 +209,87 @@ export type CostBreakdown = Schemas["CostBreakdown"];
 export type BatchPnlSummary = Schemas["BatchPnlSummary"];
 export type BatchFinancialSummaryResponse =
   Schemas["BatchFinancialSummaryResponse"];
+export type FinancialAccountDto = Schemas["FinancialAccountDto"];
+export type CreateFinancialAccountRequest =
+  Schemas["CreateFinancialAccountRequest"];
+export type UpdateFinancialAccountRequest =
+  Schemas["UpdateFinancialAccountRequest"];
+export type FinancialLedgerEntryDto = Schemas["FinancialLedgerEntryDto"];
+export type TransferFundsRequest = Schemas["TransferFundsRequest"];
+export type TransferFundsResponse = Schemas["TransferFundsResponse"];
+
+// Analytics & Calculations
+export type OrganizationOverviewDto = Schemas["OrganizationOverviewDto"];
+export type FeedStockProjectionItemDto = Schemas["FeedStockProjectionItemDto"];
+export type BatchComparisonItemDto = Schemas["BatchComparisonItemDto"];
+export type FarmComparisonDto = Schemas["FarmComparisonDto"];
+export type EnclosureComparisonDto = Schemas["EnclosureComparisonDto"];
+export type AnalyticsComparisonsDto = Schemas["AnalyticsComparisonsDto"];
+export type CalculationRunDto = Schemas["CalculationRunDto"];
+export type PersistBatchSnapshotResponse =
+  Schemas["PersistBatchSnapshotResponse"];
+export type BatchAnalyticsResponse = Schemas["BatchAnalyticsResponse"];
+export type SimulateBreakEvenRequest = Schemas["SimulateBreakEvenRequest"];
+export type RationPlanRequest = Schemas["RationPlanRequest"];
+export type RationPlanResponse = Schemas["RationPlanResponse"];
+
+// Notifications
+export type NotificationDto = Schemas["NotificationDto"];
+export type NotificationListResponse = Schemas["NotificationListResponse"];
+export type MarkNotificationReadResponse =
+  Schemas["MarkNotificationReadResponse"];
+export type MarkAllNotificationsReadRequest =
+  Schemas["MarkAllNotificationsReadRequest"];
+export type MarkAllNotificationsReadResponse =
+  Schemas["MarkAllNotificationsReadResponse"];
+export type NotificationPreferenceDto = Schemas["NotificationPreferenceDto"];
+export type UpsertNotificationPreferenceRequest =
+  Schemas["UpsertNotificationPreferenceRequest"];
+
+// Attachments
+export type AttachmentDto = Schemas["AttachmentDto"];
+export type CreateAttachmentRequest = Schemas["CreateAttachmentRequest"];
+export type UploadAttachmentContentRequest =
+  Schemas["UploadAttachmentContentRequest"];
+export type DeleteAttachmentResponse = Schemas["DeleteAttachmentResponse"];
+
+// Supply & Market Linkage
+export type SupplierDto = Schemas["SupplierDto"];
+export type CreateSupplierRequest = Schemas["CreateSupplierRequest"];
+export type SupplierCatalogItemDto = Schemas["SupplierCatalogItemDto"];
+export type CreateSupplierCatalogItemRequest =
+  Schemas["CreateSupplierCatalogItemRequest"];
+export type GroupBuyingPoolDto = Schemas["GroupBuyingPoolDto"];
+export type CreateGroupBuyingPoolRequest =
+  Schemas["CreateGroupBuyingPoolRequest"];
+export type PurchaseOrderItemDto = Schemas["PurchaseOrderItemDto"];
+export type PurchaseOrderDto = Schemas["PurchaseOrderDto"];
+export type PurchaseOrderItemInput = Schemas["PurchaseOrderItemInput"];
+export type CreatePurchaseOrderRequest = Schemas["CreatePurchaseOrderRequest"];
+export type UpdatePurchaseOrderStatusRequest =
+  Schemas["UpdatePurchaseOrderStatusRequest"];
+export type ReceivePurchaseOrderRequest =
+  Schemas["ReceivePurchaseOrderRequest"];
+export type ReceivePurchaseOrderResponse =
+  Schemas["ReceivePurchaseOrderResponse"];
+export type BuyerDto = Schemas["BuyerDto"];
+export type CreateBuyerRequest = Schemas["CreateBuyerRequest"];
+export type HarvestListingDto = Schemas["HarvestListingDto"];
+export type HarvestListingCreateResponse =
+  Schemas["HarvestListingCreateResponse"];
+export type CreateHarvestListingRequest =
+  Schemas["CreateHarvestListingRequest"];
+export type OfftakeOfferDto = Schemas["OfftakeOfferDto"];
+export type CreateOfftakeOfferRequest = Schemas["CreateOfftakeOfferRequest"];
+export type RespondOfftakeOfferRequest = Schemas["RespondOfftakeOfferRequest"];
+export type FulfillOfftakeOfferRequest = Schemas["FulfillOfftakeOfferRequest"];
+export type FulfillOfftakeOfferResponse =
+  Schemas["FulfillOfftakeOfferResponse"];
+export type BatchTraceabilityCardDto = Schemas["BatchTraceabilityCardDto"];
 
 // Offline Sync
 export type ConflictResolution = Schemas["ConflictResolution"];
+export type DeviceDto = Schemas["DeviceDto"];
 export type RegisterDeviceRequest = Schemas["RegisterDeviceRequest"];
 export type RegisterDeviceResponse = Schemas["RegisterDeviceResponse"];
 export type SyncCommand = Schemas["SyncCommand"];
@@ -234,6 +359,81 @@ export interface SaleQuery {
 
 export interface SyncPullQuery {
   cursor?: number;
+  limit?: number;
+}
+
+export interface InventoryTxQuery {
+  warehouse_id?: string;
+  transaction_type?: string;
+  status?: string;
+  limit?: number;
+}
+
+export interface FeedingListQuery {
+  batch_id?: string;
+  enclosure_id?: string;
+  limit?: number;
+}
+
+export interface SubscriptionQuery {
+  organization_id?: string;
+}
+
+export interface FeedingVarianceQuery {
+  date?: string;
+}
+
+export interface FeedProjectionQuery {
+  lead_time_days?: number;
+  safety_stock_days?: number;
+}
+
+export interface CalculationRunsQuery {
+  batch_id?: string;
+  unit_id?: string;
+  calculation_type?: string;
+  snapshot_date?: string;
+  limit?: number;
+}
+
+export interface NotificationsQuery {
+  channel?: string;
+  severity?: string;
+  unread_only?: boolean;
+  limit?: number;
+}
+
+export interface AttachmentQuery {
+  entity_type?: string;
+  entity_id?: string;
+  limit?: number;
+}
+
+export interface FinancialLedgerQuery {
+  limit?: number;
+}
+
+export interface SuppliersQuery {
+  category?: string;
+  active_only?: boolean;
+  limit?: number;
+}
+
+export interface PurchaseOrdersQuery {
+  status?: string;
+  supplier_id?: string;
+  limit?: number;
+}
+
+export interface HarvestListingsQuery {
+  status?: string;
+  batch_id?: string;
+  limit?: number;
+}
+
+export interface OfftakeOffersQuery {
+  harvest_listing_id?: string;
+  status?: string;
   limit?: number;
 }
 
@@ -349,6 +549,29 @@ export class TernakMatricApiClient {
     return JSON.parse(text) as T;
   }
 
+  async requestBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+    const headers = new Headers(init.headers);
+    const token = await this.config.getToken?.();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    const orgId = await this.config.getOrganizationId?.();
+    if (orgId) {
+      headers.set("X-Organization-Id", orgId);
+    }
+
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    const res = await fetch(`${this.baseUrl}${normalizedPath}`, {
+      ...init,
+      headers,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new ApiClientError(res.status, parseErrorEnvelope(text), text);
+    }
+    return res.blob();
+  }
+
   private get<Res>(
     path: string,
     query?: Record<string, string | number | boolean | undefined | null>,
@@ -368,6 +591,13 @@ export class TernakMatricApiClient {
   private patch<Req, Res>(path: string, body: Req): Promise<Res> {
     return this.request<Res>(path, {
       method: "PATCH",
+      body: JSON.stringify(body),
+    });
+  }
+
+  private put<Req, Res>(path: string, body: Req): Promise<Res> {
+    return this.request<Res>(path, {
+      method: "PUT",
       body: JSON.stringify(body),
     });
   }
@@ -398,9 +628,23 @@ export class TernakMatricApiClient {
     );
   }
 
+  logout(body?: LogoutRequest): Promise<LogoutResponse> {
+    return this.post<LogoutRequest, LogoutResponse>(
+      "/api/v1/auth/logout",
+      body ?? {},
+    );
+  }
+
   refreshToken(body: RefreshTokenRequest): Promise<AuthTokenResponse> {
     return this.post<RefreshTokenRequest, AuthTokenResponse>(
       "/api/v1/auth/refresh",
+      body,
+    );
+  }
+
+  acceptInvite(body: AcceptInviteRequest): Promise<AuthTokenResponse> {
+    return this.post<AcceptInviteRequest, AuthTokenResponse>(
+      "/api/v1/auth/accept-invite",
       body,
     );
   }
@@ -457,9 +701,46 @@ export class TernakMatricApiClient {
     });
   }
 
+  listPlans(): Promise<PlanDto[]> {
+    return this.get<PlanDto[]>("/api/v1/plans");
+  }
+
+  getCurrentSubscription(): Promise<SubscriptionDto> {
+    return this.get<SubscriptionDto>("/api/v1/subscriptions/current");
+  }
+
+  adminUpsertPlan(body: UpsertPlanRequest): Promise<PlanDto> {
+    return this.post<UpsertPlanRequest, PlanDto>("/api/v1/admin/plans", body);
+  }
+
+  adminListSubscriptions(
+    query?: SubscriptionQuery,
+  ): Promise<SubscriptionDto[]> {
+    return this.get<SubscriptionDto[]>("/api/v1/admin/subscriptions", {
+      organization_id: query?.organization_id,
+    });
+  }
+
+  adminAssignSubscription(
+    organizationId: string,
+    body: AssignSubscriptionRequest,
+  ): Promise<SubscriptionDto> {
+    return this.put<AssignSubscriptionRequest, SubscriptionDto>(
+      `/api/v1/admin/organizations/${encodeURIComponent(organizationId)}/subscription`,
+      body,
+    );
+  }
+
   // Enclosure
   listUnitTypes(): Promise<UnitTypeDto[]> {
     return this.get<UnitTypeDto[]>("/api/v1/unit-types");
+  }
+
+  adminUpsertUnitType(body: UpsertUnitTypeRequest): Promise<UnitTypeDto> {
+    return this.post<UpsertUnitTypeRequest, UnitTypeDto>(
+      "/api/v1/admin/unit-types",
+      body,
+    );
   }
 
   listProductionSystems(): Promise<ProductionSystemDto[]> {
@@ -477,8 +758,8 @@ export class TernakMatricApiClient {
     );
   }
 
-  getEnclosure(enclosureId: string): Promise<EnclosureDto> {
-    return this.get<EnclosureDto>(
+  getEnclosure(enclosureId: string): Promise<EnclosureDetailDto> {
+    return this.get<EnclosureDetailDto>(
       `/api/v1/enclosures/${encodeURIComponent(enclosureId)}`,
     );
   }
@@ -515,6 +796,13 @@ export class TernakMatricApiClient {
 
   createCustomSpecies(body: CreateSpeciesRequest): Promise<SpeciesDto> {
     return this.post<CreateSpeciesRequest, SpeciesDto>("/api/v1/species", body);
+  }
+
+  adminCreateSystemSpecies(body: CreateSpeciesRequest): Promise<SpeciesDto> {
+    return this.post<CreateSpeciesRequest, SpeciesDto>(
+      "/api/v1/admin/species",
+      body,
+    );
   }
 
   listSpeciesProfiles(speciesId: string): Promise<SpeciesProfileDto[]> {
@@ -634,12 +922,32 @@ export class TernakMatricApiClient {
     );
   }
 
+  listStockMovements(
+    batchId: string,
+    query?: PaginationQuery,
+  ): Promise<StockMovementDto[]> {
+    return this.get<StockMovementDto[]>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/stock-movements`,
+      { limit: query?.limit },
+    );
+  }
+
   recordStockMovement(
     batchId: string,
     body: StockMovementRequest,
   ): Promise<StockMovementResponse> {
     return this.post<StockMovementRequest, StockMovementResponse>(
       `/api/v1/batches/${encodeURIComponent(batchId)}/stock-movements`,
+      body,
+    );
+  }
+
+  reverseStockMovement(
+    movementId: string,
+    body: ReverseStockMovementRequest,
+  ): Promise<StockMovementResponse> {
+    return this.post<ReverseStockMovementRequest, StockMovementResponse>(
+      `/api/v1/stock-movements/${encodeURIComponent(movementId)}/reverse`,
       body,
     );
   }
@@ -784,6 +1092,20 @@ export class TernakMatricApiClient {
     });
   }
 
+  listInventoryTransactions(
+    query?: InventoryTxQuery,
+  ): Promise<InventoryTransactionDto[]> {
+    return this.get<InventoryTransactionDto[]>(
+      "/api/v1/inventory/transactions",
+      {
+        warehouse_id: query?.warehouse_id,
+        transaction_type: query?.transaction_type,
+        status: query?.status,
+        limit: query?.limit,
+      },
+    );
+  }
+
   createInventoryTransaction(
     body: CreateInventoryTxRequest,
   ): Promise<InventoryTxResponse> {
@@ -791,6 +1113,38 @@ export class TernakMatricApiClient {
       "/api/v1/inventory/transactions",
       body,
     );
+  }
+
+  postInventoryTransaction(transactionId: string): Promise<InventoryTxResponse> {
+    return this.post<Record<string, never>, InventoryTxResponse>(
+      `/api/v1/inventory/transactions/${encodeURIComponent(transactionId)}/post`,
+      {},
+    );
+  }
+
+  voidInventoryTransaction(transactionId: string): Promise<InventoryTxResponse> {
+    return this.post<Record<string, never>, InventoryTxResponse>(
+      `/api/v1/inventory/transactions/${encodeURIComponent(transactionId)}/void`,
+      {},
+    );
+  }
+
+  reverseInventoryTransaction(
+    transactionId: string,
+    body: ReverseInventoryTxRequest,
+  ): Promise<InventoryTxResponse> {
+    return this.post<ReverseInventoryTxRequest, InventoryTxResponse>(
+      `/api/v1/inventory/transactions/${encodeURIComponent(transactionId)}/reverse`,
+      body,
+    );
+  }
+
+  listFeedingRecords(query?: FeedingListQuery): Promise<FeedingRecordDto[]> {
+    return this.get<FeedingRecordDto[]>("/api/v1/feeding", {
+      batch_id: query?.batch_id,
+      enclosure_id: query?.enclosure_id,
+      limit: query?.limit,
+    });
   }
 
   recordFeeding(body: RecordFeedingRequest): Promise<FeedingRecordResponse> {
@@ -820,6 +1174,16 @@ export class TernakMatricApiClient {
   ): Promise<EnvironmentReadingDto[]> {
     return this.get<EnvironmentReadingDto[]>(
       `/api/v1/enclosures/${encodeURIComponent(enclosureId)}/environment`,
+    );
+  }
+
+  listBatchReadings(
+    batchId: string,
+    query?: PaginationQuery,
+  ): Promise<EnvironmentReadingDto[]> {
+    return this.get<EnvironmentReadingDto[]>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/environment`,
+      { limit: query?.limit },
     );
   }
 
@@ -938,6 +1302,15 @@ export class TernakMatricApiClient {
     );
   }
 
+  createExpenseCategory(
+    body: CreateExpenseCategoryRequest,
+  ): Promise<ExpenseCategoryDto> {
+    return this.post<CreateExpenseCategoryRequest, ExpenseCategoryDto>(
+      "/api/v1/finance/expense-categories",
+      body,
+    );
+  }
+
   listExpenses(query?: ExpenseQuery): Promise<ExpenseDto[]> {
     return this.get<ExpenseDto[]>("/api/v1/finance/expenses", {
       batch_id: query?.batch_id,
@@ -977,10 +1350,21 @@ export class TernakMatricApiClient {
   }
 
   // Offline Sync
+  listDevices(): Promise<DeviceDto[]> {
+    return this.get<DeviceDto[]>("/api/v1/sync/devices");
+  }
+
   registerDevice(body: RegisterDeviceRequest): Promise<RegisterDeviceResponse> {
     return this.post<RegisterDeviceRequest, RegisterDeviceResponse>(
       "/api/v1/sync/devices",
       body,
+    );
+  }
+
+  revokeDevice(deviceId: string): Promise<DeviceDto> {
+    return this.post<Record<string, never>, DeviceDto>(
+      `/api/v1/sync/devices/${encodeURIComponent(deviceId)}/revoke`,
+      {},
     );
   }
 
@@ -1043,5 +1427,401 @@ export class TernakMatricApiClient {
 
   getLogStreamUrl(): string {
     return `${this.baseUrl}/api/v1/system/logs/stream`;
+  }
+
+  // IoT V2 Devices & Feeding Variance
+  registerIotDevice(
+    body: RegisterIotDeviceRequest,
+  ): Promise<RegisterIotDeviceResponse> {
+    return this.post<RegisterIotDeviceRequest, RegisterIotDeviceResponse>(
+      "/api/v1/iot/devices",
+      body,
+    );
+  }
+
+  rotateIotDeviceKey(deviceId: string): Promise<RegisterIotDeviceResponse> {
+    return this.post<Record<string, never>, RegisterIotDeviceResponse>(
+      `/api/v1/iot/devices/${encodeURIComponent(deviceId)}/rotate-key`,
+      {},
+    );
+  }
+
+  ingestIotDeviceReading(
+    deviceKey: string,
+    body: IotIngestRequest,
+  ): Promise<EnvironmentReadingDto> {
+    return this.request<EnvironmentReadingDto>("/api/v1/iot/ingest", {
+      method: "POST",
+      headers: { "X-Device-Key": deviceKey },
+      body: JSON.stringify(body),
+    });
+  }
+
+  getBatchFeedingVariance(
+    batchId: string,
+    query?: FeedingVarianceQuery,
+  ): Promise<FeedingVarianceDto> {
+    return this.get<FeedingVarianceDto>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/feeding-variance`,
+      { date: query?.date },
+    );
+  }
+
+  // Analytics & Calculation Engine
+  getAnalyticsOverview(): Promise<OrganizationOverviewDto> {
+    return this.get<OrganizationOverviewDto>("/api/v1/analytics/overview");
+  }
+
+  listFeedStockProjections(
+    query?: FeedProjectionQuery,
+  ): Promise<FeedStockProjectionItemDto[]> {
+    return this.get<FeedStockProjectionItemDto[]>(
+      "/api/v1/analytics/feed-stock-projections",
+      {
+        lead_time_days: query?.lead_time_days,
+        safety_stock_days: query?.safety_stock_days,
+      },
+    );
+  }
+
+  getAnalyticsComparisons(): Promise<AnalyticsComparisonsDto> {
+    return this.get<AnalyticsComparisonsDto>("/api/v1/analytics/comparisons");
+  }
+
+  listCalculationRuns(
+    query?: CalculationRunsQuery,
+  ): Promise<CalculationRunDto[]> {
+    return this.get<CalculationRunDto[]>("/api/v1/analytics/calculation-runs", {
+      batch_id: query?.batch_id,
+      unit_id: query?.unit_id,
+      calculation_type: query?.calculation_type,
+      snapshot_date: query?.snapshot_date,
+      limit: query?.limit,
+    });
+  }
+
+  persistBatchSnapshot(batchId: string): Promise<PersistBatchSnapshotResponse> {
+    return this.post<Record<string, never>, PersistBatchSnapshotResponse>(
+      `/api/v1/analytics/batches/${encodeURIComponent(batchId)}/snapshot`,
+      {},
+    );
+  }
+
+  getBatchAnalytics(batchId: string): Promise<BatchAnalyticsResponse> {
+    return this.get<BatchAnalyticsResponse>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/analytics`,
+    );
+  }
+
+  simulateBatchBreakEven(
+    batchId: string,
+    body: SimulateBreakEvenRequest,
+  ): Promise<CalculationResultBreakEvenSimulation> {
+    return this.post<
+      SimulateBreakEvenRequest,
+      CalculationResultBreakEvenSimulation
+    >(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/break-even-simulation`,
+      body,
+    );
+  }
+
+  computeBatchRationPlan(
+    batchId: string,
+    body?: RationPlanRequest,
+  ): Promise<RationPlanResponse> {
+    return this.post<RationPlanRequest, RationPlanResponse>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/ration-plan`,
+      body ?? {},
+    );
+  }
+
+  // Notifications & Channel Preferences
+  listNotifications(
+    query?: NotificationsQuery,
+  ): Promise<NotificationListResponse> {
+    return this.get<NotificationListResponse>("/api/v1/notifications", {
+      channel: query?.channel,
+      severity: query?.severity,
+      unread_only: query?.unread_only,
+      limit: query?.limit,
+    });
+  }
+
+  markNotificationRead(
+    notificationId: string,
+  ): Promise<MarkNotificationReadResponse> {
+    return this.patch<Record<string, never>, MarkNotificationReadResponse>(
+      `/api/v1/notifications/${encodeURIComponent(notificationId)}/read`,
+      {},
+    );
+  }
+
+  markAllNotificationsRead(
+    body?: MarkAllNotificationsReadRequest,
+  ): Promise<MarkAllNotificationsReadResponse> {
+    return this.post<
+      MarkAllNotificationsReadRequest,
+      MarkAllNotificationsReadResponse
+    >("/api/v1/notifications/read-all", body ?? {});
+  }
+
+  listNotificationPreferences(): Promise<NotificationPreferenceDto[]> {
+    return this.get<NotificationPreferenceDto[]>(
+      "/api/v1/notifications/preferences",
+    );
+  }
+
+  upsertNotificationPreference(
+    body: UpsertNotificationPreferenceRequest,
+  ): Promise<NotificationPreferenceDto> {
+    return this.put<
+      UpsertNotificationPreferenceRequest,
+      NotificationPreferenceDto
+    >("/api/v1/notifications/preferences", body);
+  }
+
+  // Attachments
+  listAttachments(query?: AttachmentQuery): Promise<AttachmentDto[]> {
+    return this.get<AttachmentDto[]>("/api/v1/attachments", {
+      entity_type: query?.entity_type,
+      entity_id: query?.entity_id,
+      limit: query?.limit,
+    });
+  }
+
+  createAttachment(body: CreateAttachmentRequest): Promise<AttachmentDto> {
+    return this.post<CreateAttachmentRequest, AttachmentDto>(
+      "/api/v1/attachments",
+      body,
+    );
+  }
+
+  uploadAttachmentContent(
+    attachmentId: string,
+    body: UploadAttachmentContentRequest,
+  ): Promise<AttachmentDto> {
+    return this.put<UploadAttachmentContentRequest, AttachmentDto>(
+      `/api/v1/attachments/${encodeURIComponent(attachmentId)}/content`,
+      body,
+    );
+  }
+
+  getAttachmentContentUrl(attachmentId: string): string {
+    return `${this.baseUrl}/api/v1/attachments/${encodeURIComponent(attachmentId)}/content`;
+  }
+
+  getAttachmentContentBlob(attachmentId: string): Promise<Blob> {
+    return this.requestBlob(
+      `/api/v1/attachments/${encodeURIComponent(attachmentId)}/content`,
+    );
+  }
+
+  deleteAttachment(attachmentId: string): Promise<DeleteAttachmentResponse> {
+    return this.delete<DeleteAttachmentResponse>(
+      `/api/v1/attachments/${encodeURIComponent(attachmentId)}`,
+    );
+  }
+
+  // Operational Financial Accounts & Ledger
+  listFinancialAccounts(): Promise<FinancialAccountDto[]> {
+    return this.get<FinancialAccountDto[]>("/api/v1/finance/accounts");
+  }
+
+  createFinancialAccount(
+    body: CreateFinancialAccountRequest,
+  ): Promise<FinancialAccountDto> {
+    return this.post<CreateFinancialAccountRequest, FinancialAccountDto>(
+      "/api/v1/finance/accounts",
+      body,
+    );
+  }
+
+  updateFinancialAccount(
+    accountId: string,
+    body: UpdateFinancialAccountRequest,
+  ): Promise<FinancialAccountDto> {
+    return this.patch<UpdateFinancialAccountRequest, FinancialAccountDto>(
+      `/api/v1/finance/accounts/${encodeURIComponent(accountId)}`,
+      body,
+    );
+  }
+
+  listFinancialAccountLedger(
+    accountId: string,
+    query?: FinancialLedgerQuery,
+  ): Promise<FinancialLedgerEntryDto[]> {
+    return this.get<FinancialLedgerEntryDto[]>(
+      `/api/v1/finance/accounts/${encodeURIComponent(accountId)}/ledger`,
+      { limit: query?.limit },
+    );
+  }
+
+  transferFinancialFunds(
+    body: TransferFundsRequest,
+  ): Promise<TransferFundsResponse> {
+    return this.post<TransferFundsRequest, TransferFundsResponse>(
+      "/api/v1/finance/accounts/transfer",
+      body,
+    );
+  }
+
+  // Supply & Market Linkage
+  listSuppliers(query?: SuppliersQuery): Promise<SupplierDto[]> {
+    return this.get<SupplierDto[]>("/api/v1/linkage/suppliers", {
+      category: query?.category,
+      active_only: query?.active_only,
+      limit: query?.limit,
+    });
+  }
+
+  createSupplier(body: CreateSupplierRequest): Promise<SupplierDto> {
+    return this.post<CreateSupplierRequest, SupplierDto>(
+      "/api/v1/linkage/suppliers",
+      body,
+    );
+  }
+
+  listSupplierCatalog(supplierId: string): Promise<SupplierCatalogItemDto[]> {
+    return this.get<SupplierCatalogItemDto[]>(
+      `/api/v1/linkage/suppliers/${encodeURIComponent(supplierId)}/catalog`,
+    );
+  }
+
+  createSupplierCatalogItem(
+    supplierId: string,
+    body: CreateSupplierCatalogItemRequest,
+  ): Promise<SupplierCatalogItemDto> {
+    return this.post<CreateSupplierCatalogItemRequest, SupplierCatalogItemDto>(
+      `/api/v1/linkage/suppliers/${encodeURIComponent(supplierId)}/catalog`,
+      body,
+    );
+  }
+
+  listGroupBuyingPools(): Promise<GroupBuyingPoolDto[]> {
+    return this.get<GroupBuyingPoolDto[]>(
+      "/api/v1/linkage/group-buying-pools",
+    );
+  }
+
+  createGroupBuyingPool(
+    body: CreateGroupBuyingPoolRequest,
+  ): Promise<GroupBuyingPoolDto> {
+    return this.post<CreateGroupBuyingPoolRequest, GroupBuyingPoolDto>(
+      "/api/v1/linkage/group-buying-pools",
+      body,
+    );
+  }
+
+  listPurchaseOrders(
+    query?: PurchaseOrdersQuery,
+  ): Promise<PurchaseOrderDto[]> {
+    return this.get<PurchaseOrderDto[]>("/api/v1/linkage/purchase-orders", {
+      status: query?.status,
+      supplier_id: query?.supplier_id,
+      limit: query?.limit,
+    });
+  }
+
+  createPurchaseOrder(
+    body: CreatePurchaseOrderRequest,
+  ): Promise<PurchaseOrderDto> {
+    return this.post<CreatePurchaseOrderRequest, PurchaseOrderDto>(
+      "/api/v1/linkage/purchase-orders",
+      body,
+    );
+  }
+
+  updatePurchaseOrderStatus(
+    poId: string,
+    body: UpdatePurchaseOrderStatusRequest,
+  ): Promise<PurchaseOrderDto> {
+    return this.patch<UpdatePurchaseOrderStatusRequest, PurchaseOrderDto>(
+      `/api/v1/linkage/purchase-orders/${encodeURIComponent(poId)}/status`,
+      body,
+    );
+  }
+
+  receivePurchaseOrder(
+    poId: string,
+    body: ReceivePurchaseOrderRequest,
+  ): Promise<ReceivePurchaseOrderResponse> {
+    return this.post<ReceivePurchaseOrderRequest, ReceivePurchaseOrderResponse>(
+      `/api/v1/linkage/purchase-orders/${encodeURIComponent(poId)}/receive`,
+      body,
+    );
+  }
+
+  listBuyers(): Promise<BuyerDto[]> {
+    return this.get<BuyerDto[]>("/api/v1/linkage/buyers");
+  }
+
+  createBuyer(body: CreateBuyerRequest): Promise<BuyerDto> {
+    return this.post<CreateBuyerRequest, BuyerDto>(
+      "/api/v1/linkage/buyers",
+      body,
+    );
+  }
+
+  listHarvestListings(
+    query?: HarvestListingsQuery,
+  ): Promise<HarvestListingDto[]> {
+    return this.get<HarvestListingDto[]>("/api/v1/linkage/harvest-listings", {
+      status: query?.status,
+      batch_id: query?.batch_id,
+      limit: query?.limit,
+    });
+  }
+
+  createHarvestListing(
+    body: CreateHarvestListingRequest,
+  ): Promise<HarvestListingCreateResponse> {
+    return this.post<CreateHarvestListingRequest, HarvestListingCreateResponse>(
+      "/api/v1/linkage/harvest-listings",
+      body,
+    );
+  }
+
+  getBatchTraceability(batchId: string): Promise<BatchTraceabilityCardDto> {
+    return this.get<BatchTraceabilityCardDto>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/traceability`,
+    );
+  }
+
+  listOfftakeOffers(query?: OfftakeOffersQuery): Promise<OfftakeOfferDto[]> {
+    return this.get<OfftakeOfferDto[]>("/api/v1/linkage/offtake-offers", {
+      harvest_listing_id: query?.harvest_listing_id,
+      status: query?.status,
+      limit: query?.limit,
+    });
+  }
+
+  createOfftakeOffer(
+    body: CreateOfftakeOfferRequest,
+  ): Promise<OfftakeOfferDto> {
+    return this.post<CreateOfftakeOfferRequest, OfftakeOfferDto>(
+      "/api/v1/linkage/offtake-offers",
+      body,
+    );
+  }
+
+  respondOfftakeOffer(
+    offerId: string,
+    body: RespondOfftakeOfferRequest,
+  ): Promise<OfftakeOfferDto> {
+    return this.patch<RespondOfftakeOfferRequest, OfftakeOfferDto>(
+      `/api/v1/linkage/offtake-offers/${encodeURIComponent(offerId)}/respond`,
+      body,
+    );
+  }
+
+  fulfillOfftakeOffer(
+    offerId: string,
+    body: FulfillOfftakeOfferRequest,
+  ): Promise<FulfillOfftakeOfferResponse> {
+    return this.post<FulfillOfftakeOfferRequest, FulfillOfftakeOfferResponse>(
+      `/api/v1/linkage/offtake-offers/${encodeURIComponent(offerId)}/fulfill`,
+      body,
+    );
   }
 }

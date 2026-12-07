@@ -5,13 +5,15 @@ pub mod rbac;
 pub mod sync;
 
 pub use error::ApiError;
-pub use extractor::{AppBackendState, AuthenticatedUser};
+pub use extractor::{
+    require_idempotency_key, resolve_idempotency_key, AppBackendState, AuthenticatedUser,
+    PlatformAdmin,
+};
 pub use jwt::{JwtClaims, JwtConfig, JwtService, JwtTokenKind};
-pub use rbac::{verify_membership_and_permissions, AuthPrincipal, Permission};
+pub use rbac::{
+    load_principal_on_conn, verify_membership_and_permissions, AuthPrincipal, Permission,
+};
 pub use sync::{
-    check_base_version, classify_domain_error, validate_conflict_resolution, ConflictResolution,
-    OutboxChangeEvent, RegisterDeviceRequest, RegisterDeviceResponse, ResolveSyncConflictRequest,
-    SyncAppliedEffect, SyncApplyFuture, SyncApplyOutcome, SyncCommand, SyncConflictRecord,
-    SyncDomainApplier, SyncOperationType, SyncPullResponse, SyncPushItemResult, SyncPushRequest,
-    SyncPushResponse, SyncService, SyncStatus,
+    check_base_version, classify_domain_error, SyncAppliedEffect, SyncApplyFuture,
+    SyncApplyOutcome, SyncCommand, SyncDomainApplier, SyncOperationType,
 };

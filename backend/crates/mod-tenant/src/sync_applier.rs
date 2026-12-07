@@ -3,7 +3,7 @@ use infra_auth::{
     check_base_version, AuthPrincipal, Permission, SyncAppliedEffect, SyncApplyOutcome,
     SyncCommand, SyncOperationType,
 };
-use infra_db::{map_sqlx_err, AuditLogger};
+use infra_db::{enforce_org_quota, map_sqlx_err, AuditLogger, QuotaResource};
 use shared_kernel::AppError;
 use sqlx::PgConnection;
 
@@ -33,6 +33,7 @@ pub async fn apply_sync(
                     "farm code and name must not be empty".into(),
                 ));
             }
+            enforce_org_quota(conn, auth.organization_id, QuotaResource::Farms).await?;
 
             let farm: FarmDto = sqlx::query_as(
                 r#"

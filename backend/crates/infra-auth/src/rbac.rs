@@ -1,7 +1,7 @@
 use infra_db::{map_sqlx_err, OrganizationContext};
 use serde::{Deserialize, Serialize};
 use shared_kernel::{AppError, OrganizationId, UserId};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use std::collections::HashSet;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -66,15 +66,12 @@ impl AuthPrincipal {
     }
 }
 
-/// Verifies active membership in `organization_id` and resolves RBAC role codes and permissions.
-pub async fn verify_membership_and_permissions(
-    pool: &PgPool,
+/// Loads active membership and RBAC role codes/permissions on an existing tenant-scoped connection.
+pub async fn load_principal_on_conn(
+    conn: &mut PgConnection,
     user_id: UserId,
     organization_id: OrganizationId,
 ) -> Result<AuthPrincipal, AppError> {
-    let ctx = OrganizationContext::new(organization_id, user_id);
-    let mut tx = ctx.begin_tx(pool).await?;
-
     let member_id: Option<Uuid> = sqlx::query_scalar(
         r#"
         SELECT id
@@ -84,7 +81,7 @@ pub async fn verify_membership_and_permissions(
     )
     .bind(organization_id.0)
     .bind(user_id.0)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *conn)
     .await
     .map_err(map_sqlx_err)?;
 
@@ -104,7 +101,7 @@ pub async fn verify_membership_and_permissions(
     )
     .bind(organization_id.0)
     .bind(member_id)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut *conn)
     .await
     .map_err(map_sqlx_err)?;
 
@@ -119,11 +116,9 @@ pub async fn verify_membership_and_permissions(
     )
     .bind(organization_id.0)
     .bind(member_id)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut *conn)
     .await
     .map_err(map_sqlx_err)?;
-
-    tx.commit().await.map_err(map_sqlx_err)?;
 
     Ok(AuthPrincipal {
         user_id,
@@ -131,4 +126,17 @@ pub async fn verify_membership_and_permissions(
         roles,
         permissions: perms.into_iter().collect(),
     })
+}
+
+/// Verifies active membership in `organization_id` and resolves RBAC role codes and permissions.
+pub async fn verify_membership_and_permissions(
+    pool: &PgPool,
+    user_id: UserId,
+    organization_id: OrganizationId,
+) -> Result<AuthPrincipal, AppError> {
+    let ctx = OrganizationContext::new(organization_id, user_id);
+    let mut tx = ctx.begin_tx(pool).await?;
+    let principal = load_principal_on_conn(&mut tx, user_id, organization_id).await?;
+    tx.commit().await.map_err(map_sqlx_err)?;
+    Ok(principal)
 }

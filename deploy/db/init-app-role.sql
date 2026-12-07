@@ -28,9 +28,13 @@ BEGIN
   EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', v_user);
   EXECUTE format('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO %I', v_user);
 
-  -- Global-only reference catalogs are read-only for the runtime role
+  -- Global reference catalogs (platform-admin endpoints gate plans & unit_types writes in app layer)
   EXECUTE format(
-    'REVOKE INSERT, UPDATE, DELETE ON TABLE plans, permissions, unit_types, production_systems, environment_metrics, calculation_versions FROM %I',
+    'REVOKE INSERT, UPDATE, DELETE ON TABLE permissions, production_systems, environment_metrics, calculation_versions FROM %I',
+    v_user
+  );
+  EXECUTE format(
+    'REVOKE DELETE ON TABLE plans, unit_types FROM %I',
     v_user
   );
 
@@ -53,6 +57,12 @@ BEGIN
     'REVOKE UPDATE, DELETE ON TABLE stock_movements, inventory_transaction_lines, production_outputs, audit_logs FROM %I',
     v_user
   );
+  IF to_regclass('public.financial_ledger_entries') IS NOT NULL THEN
+    EXECUTE format(
+      'REVOKE UPDATE, DELETE ON TABLE financial_ledger_entries FROM %I',
+      v_user
+    );
+  END IF;
   -- inventory_transactions header allows draft -> posted/voided transitions guarded by trigger, never DELETE
   EXECUTE format(
     'REVOKE DELETE ON TABLE inventory_transactions FROM %I',
